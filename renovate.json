@@ -21,7 +21,7 @@
       ],
       "datasourceTemplate": "github-releases",
       "matchStrings": [
-        "github\\.com/(?<depName>[^|]+?)/releases/download/(?<currentValue>[^/|]+)/[^/|]+\\.zip",
+        "github\\.com/(?<depName>[^|]+?)/releases/download/(?<currentValue>[^/|]+)/[^/|]+\\.(zip|js)",
         "github\\.com/(?<depName>[^|]+?)/archive/refs/tags/(?<currentValue>[^/|]+)\\.zip"
       ]
     },
