@@ -9,9 +9,9 @@ spec:
   upgrade:
     remediation:
       retries: 3
-  # The frr-k8s statuscleaner binds hostPort 19443, so a rolling update can never
-  # place the new pod while the old one holds the port. Recreate frees it first;
-  # rollingUpdate must be cleared or the API rejects type=Recreate.
+  # The frr-k8s statuscleaner binds hostPort 19443, so a rolling update that
+  # surges first can never schedule the new pod. maxSurge 0 removes the old one
+  # before creating the replacement, without changing the strategy type.
   postRenderers:
     - kustomize:
         patches:
@@ -26,8 +26,9 @@ spec:
                 name: metallb-frr-k8s-statuscleaner
               spec:
                 strategy:
-                  type: Recreate
-                  rollingUpdate: null
+                  rollingUpdate:
+                    maxSurge: 0
+                    maxUnavailable: 1
   chart:
     spec:
       chart: metallb
