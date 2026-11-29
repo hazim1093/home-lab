@@ -129,8 +129,9 @@ spec:
                   *) version="" ;;
                 esac
 
+                ext=$(printf '%s' "$dest" | sed 's/.*\.//')
                 echo "Installing $dest..."
-                if [ "${dest##*.}" = "js" ]; then
+                if [ "$ext" = "js" ]; then
                   # Card module: direct file, or the matching file inside an archive
                   mkdir -p "/config/$(dirname "$dest")"
                   case "$url" in
@@ -149,8 +150,9 @@ spec:
                       ;;
                   esac
                   # Keep the .storage resource URL's cache-buster in step with the pin
+                  urlpath=$(printf '%s' "$dest" | sed 's#^www/##')
                   if [ -n "$version" ] && [ -f /config/.storage/lovelace_resources ]; then
-                    sed -i "s#\(/local/${dest#www/}\)[^\"]*#\1?v=${version}#" /config/.storage/lovelace_resources
+                    sed -i "s#\(/local/$urlpath\)[^\"]*#\1?v=$version#" /config/.storage/lovelace_resources
                   fi
                 else
                   # Theme pack: the archive's themes/ dir (skips workflow YAMLs)
