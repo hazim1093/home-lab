@@ -37,7 +37,7 @@ spec:
         to: 0
       model:
         editorMode: code
-        expr: (time() - max(kube_cronjob_status_last_successful_time{namespace="paperless", cronjob="paperless-backup"})) > (36 * 3600)
+        expr: time() - max(kube_cronjob_status_last_successful_time{namespace="paperless", cronjob="paperless-backup"})
         instant: true
         queryType: instant
         refId: A
