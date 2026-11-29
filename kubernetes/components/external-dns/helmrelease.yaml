@@ -17,6 +17,12 @@ spec:
   values:
     provider:
       name: cloudflare
+    # UID/GID/fsGroup left to the platform (OpenShift restricted-v2 assigns them); the image's own USER applies elsewhere.
+    podSecurityContext:
+      fsGroup: null
+    securityContext:
+      runAsUser: null
+      runAsGroup: null
     env:
     - name: CF_API_TOKEN
       valueFrom:

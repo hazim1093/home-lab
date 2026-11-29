@@ -20,3 +20,6 @@ spec:
   values:
     reloader:
       watchGlobally: true
+      deployment:
+        securityContext:
+          runAsUser: null
