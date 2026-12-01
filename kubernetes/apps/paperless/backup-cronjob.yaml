@@ -69,6 +69,13 @@ spec:
             args:
             - |
               set -eu
+              # Without an s3: URL restic treats the repo as a local directory:
+              # init succeeds, the backup lands in the container, and the job
+              # reports success while nothing leaves the node.
+              case "${RESTIC_REPOSITORY:-}" in
+                s3:*) ;;
+                *) echo "RESTIC_REPOSITORY is not an s3: URL - refusing to back up to nowhere" >&2; exit 1 ;;
+              esac
               restic snapshots >/dev/null 2>&1 || restic init
               restic backup /export --host paperless --tag paperless
               restic forget --host paperless --tag paperless \

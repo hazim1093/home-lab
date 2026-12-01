@@ -1,4 +1,4 @@
-# Alerts if the paperless-backup CronJob hasn't succeeded in 36h,
+# Alerts if the paperless-backup CronJob hasn't succeeded in 26h,
 # including if it's never run at all.
 apiVersion: grafana.integreatly.org/v1beta1
 kind: GrafanaAlertRuleGroup
@@ -9,7 +9,9 @@ spec:
   instanceSelector:
     matchLabels:
       dashboards: grafana-cloud
-  folderRef: alerts
+  # folderRef cannot resolve against an external Grafana instance (operator infers
+  # the instance UID and errors), so reference the Alerts folder directly.
+  folderUID: a6bbd5df-60b3-45c7-861e-dff787bdcb42
   interval: 10m
   name: paperless
   rules:
@@ -25,8 +27,8 @@ spec:
       severity: warning
       namespace: paperless
     annotations:
-      summary: No successful Paperless backup in the last 36 hours
-      description: "The paperless-backup CronJob hasn't reported a successful run in over 36h. Check: kubectl -n paperless get jobs,pods"
+      summary: No successful Paperless backup in the last 26 hours
+      description: "The paperless-backup CronJob hasn't reported a successful run in over 26h. Check: kubectl -n paperless get jobs,pods"
     data:
     - refId: A
       datasourceUid: grafanacloud-prom
@@ -35,7 +37,7 @@ spec:
         to: 0
       model:
         editorMode: code
-        expr: (time() - max(kube_cronjob_status_last_successful_time{namespace="paperless", cronjob="paperless-backup"})) > (36 * 3600)
+        expr: time() - max(kube_cronjob_status_last_successful_time{namespace="paperless", cronjob="paperless-backup"})
         instant: true
         queryType: instant
         refId: A
@@ -52,9 +54,9 @@ spec:
         type: threshold
         expression: B
         conditions:
-        # B is elapsed seconds, not a boolean - compare it to 36h, not to 0.
+        # B is elapsed seconds, not a boolean - compare it to 26h, not to 0.
         - evaluator:
             type: gt
             params:
-            - 129600
+            - 93600
         refId: C

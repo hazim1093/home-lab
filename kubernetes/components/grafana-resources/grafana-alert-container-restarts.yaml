@@ -10,7 +10,9 @@ spec:
   instanceSelector:
     matchLabels:
       dashboards: grafana-cloud
-  folderRef: alerts
+  # folderRef cannot resolve against an external Grafana instance (operator infers
+  # the instance UID and errors), so reference the Alerts folder directly.
+  folderUID: a6bbd5df-60b3-45c7-861e-dff787bdcb42
   interval: 5m
   name: workloads
   rules:

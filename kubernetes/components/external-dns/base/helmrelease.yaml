@@ -8,7 +8,7 @@ spec:
   chart:
     spec:
       chart: external-dns
-      version: "1.22.0"
+      version: "1.24.0"
       sourceRef:
         kind: HelmRepository
         name: external-dns
@@ -24,14 +24,9 @@ spec:
           name: cloudflare-api-token
           key: api-token
           optional: false
-    sources:
-    - gateway-httproute
     domainFilters:
     - ${BASE_DOMAIN}
     registry: txt
-    txtOwnerId: home-lab
     txtPrefix: externaldns-
-
-    # Policy: sync (create and delete records)
     policy: sync
     logLevel: info

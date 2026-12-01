@@ -8,7 +8,7 @@ spec:
   chart:
     spec:
       chart: home-assistant
-      version: "0.3.89"
+      version: "0.3.93"
       sourceRef:
         kind: HelmRepository
         name: home-assistant
@@ -39,7 +39,7 @@ spec:
           - sh
           - -c
           - |
-            # Copy configuration.yaml from defaults only if absent (lets backup restore overwrite it)
+            # configuration.yaml is only seeded on a fresh volume; it stays MCP-owned
             if [ ! -f "/config/configuration.yaml" ]; then
               cp /defaults/configuration.yaml /config/configuration.yaml
             fi
@@ -113,6 +113,61 @@ spec:
               rm -rf /tmp/extract /tmp/component.zip
               echo "$name installed"
             done < /custom-components/components.txt
+
+            # Frontend assets and themes: <path under /config>|<url>
+            if [ -f /custom-components/frontend.txt ]; then
+              while IFS='|' read -r dest url || [ -n "$dest" ]; do
+                case "$dest" in ''|\#*) continue ;; esac
+                # Trim whitespace (block scalar indent / stray spaces)
+                dest=$(printf '%s' "$dest" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+                url=$(printf '%s' "$url" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+                [ -z "$dest" ] && continue
+
+                case "$url" in
+                  */releases/download/*/*) version=$(printf '%s' "$url" | sed 's#.*/releases/download/##; s#/.*##; s#^v##') ;;
+                  */archive/refs/tags/*) version=$(printf '%s' "$url" | sed 's#.*/archive/refs/tags/##; s#\.zip$##; s#^v##') ;;
+                  *) version="" ;;
+                esac
+
+                ext=$(printf '%s' "$dest" | sed 's/.*\.//')
+                echo "Installing $dest..."
+                if [ "$ext" = "js" ]; then
+                  # Card module: direct file, or the matching file inside an archive
+                  mkdir -p "/config/$(dirname "$dest")"
+                  case "$url" in
+                    *.js) wget -qO "/config/$dest" "$url" ;;
+                    *)
+                      wget -qO /tmp/asset.zip "$url"
+                      rm -rf /tmp/asset
+                      mkdir -p /tmp/asset
+                      unzip -q /tmp/asset.zip -d /tmp/asset
+                      src=$(find /tmp/asset -name "$(basename "$dest")" -not -path "*/node_modules/*" | head -1)
+                      if [ -z "$src" ]; then
+                        echo "ERROR: $(basename "$dest") not found in $url"
+                        exit 1
+                      fi
+                      cp "$src" "/config/$dest"
+                      ;;
+                  esac
+                  # Keep the .storage resource URL's cache-buster in step with the pin
+                  urlpath=$(printf '%s' "$dest" | sed 's#^www/##')
+                  if [ -n "$version" ] && [ -f /config/.storage/lovelace_resources ]; then
+                    sed -i "s#\(/local/$urlpath\)[^\"]*#\1?v=$version#" /config/.storage/lovelace_resources
+                  fi
+                else
+                  # Theme pack: the archive's themes/ dir (skips workflow YAMLs)
+                  wget -qO /tmp/asset.zip "$url"
+                  rm -rf "/config/$dest" /tmp/asset
+                  mkdir -p "/config/$dest" /tmp/asset
+                  unzip -q /tmp/asset.zip -d /tmp/asset
+                  themedir=$(find /tmp/asset -type d -name themes | head -1)
+                  [ -z "$themedir" ] && themedir=/tmp/asset
+                  find "$themedir" -maxdepth 1 -name '*.yaml' -exec cp {} "/config/$dest/" \;
+                fi
+                rm -rf /tmp/asset /tmp/asset.zip
+                echo "$dest installed"
+              done < /custom-components/frontend.txt
+            fi
         volumeMounts:
           - name: home-assistant
             mountPath: /config
