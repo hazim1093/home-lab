@@ -1,0 +1,56 @@
+# Nightly: restic pushes the hermes-data PVC (/opt/data) to Cloudflare R2.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: hermes-backup
+  namespace: hermes
+spec:
+  schedule: "0 3 * * *"
+  timeZone: Europe/Stockholm
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+          - name: restic
+            image: restic/restic:0.19.1
+            envFrom:
+            - secretRef:
+                name: hermes-backup-secret
+            env:
+            - name: RESTIC_CACHE_DIR
+              value: /cache
+            volumeMounts:
+            - name: data
+              mountPath: /opt/data
+              readOnly: true
+            - name: restic-cache
+              mountPath: /cache
+            command: ["sh", "-c"]
+            args:
+            - |
+              set -eu
+              restic snapshots >/dev/null 2>&1 || restic init
+              restic backup /opt/data --host hermes --tag hermes
+              restic forget --host hermes --tag hermes \
+                --keep-daily 7 --keep-weekly 4 --keep-monthly 12 --prune
+              if [ "$(date +%u)" = "7" ]; then
+                restic check --read-data-subset=5%
+              fi
+            resources:
+              requests:
+                cpu: 50m
+                memory: 128Mi
+              limits:
+                memory: 512Mi
+          volumes:
+          - name: data
+            persistentVolumeClaim:
+              claimName: hermes-data
+          - name: restic-cache
+            emptyDir: {}

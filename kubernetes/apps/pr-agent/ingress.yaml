@@ -1,0 +1,23 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: pr-agent
+  namespace: pr-agent
+  annotations:
+    # Publishes the webhook endpoint to the public internet so GitHub can reach
+    # it. Requires the `funnel` nodeAttr for tag:k8s in the tailnet policy file
+    # (https://login.tailscale.com/admin/acls):
+    #   "nodeAttrs": [{ "target": ["tag:k8s"], "attr": ["funnel"] }]
+    tailscale.com/funnel: "true"
+spec:
+  ingressClassName: tailscale
+  defaultBackend:
+    service:
+      name: pr-agent
+      port:
+        number: 3000
+  # The MagicDNS hostname is tls.hosts[0], not a rule host. Resolves to
+  # pr-agent.<tailnet>.ts.net — the GitHub App webhook URL is that + the path.
+  tls:
+    - hosts:
+        - pr-agent
