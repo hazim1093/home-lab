@@ -1,0 +1,22 @@
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: n8n-workflows
+  namespace: flux-system
+spec:
+  interval: 10m
+  path: ./kubernetes/apps/n8n-workflows
+  prune: true
+  # Jobs are immutable: force recreates the sync Job when its spec (ConfigMap hash) changes.
+  force: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  wait: true
+  timeout: 10m
+  dependsOn:
+  - name: n8n
+  decryption:
+    provider: sops
+    secretRef:
+      name: sops-age

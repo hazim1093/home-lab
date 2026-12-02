@@ -1,0 +1,498 @@
+{
+  "id": "XLkV6WbGGB2d1O2K",
+  "name": "Renovate PR Review",
+  "description": "Polls home-lab for new Renovate PRs, resolves Helm chart app versions and release notes, has an agent judge breakage, then comments and labels the PR.",
+  "active": true,
+  "isArchived": false,
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 9,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "3815c4c0-502e-4561-ae20-0e87b5c84843",
+      "name": "Daily",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        240,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "repository",
+        "operation": "getPullRequests",
+        "owner": {
+          "__rl": true,
+          "mode": "name",
+          "value": "hazim1093"
+        },
+        "repository": {
+          "__rl": true,
+          "mode": "name",
+          "value": "home-lab"
+        },
+        "getRepositoryPullRequestsFilters": {
+          "state": "open"
+        }
+      },
+      "id": "23f10070-55fa-45af-87ef-56e622bbdf17",
+      "name": "List Open PRs",
+      "type": "n8n-nodes-base.github",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        304
+      ],
+      "webhookId": "b7df047d-56a0-4b74-9108-655861b40804",
+      "credentials": {
+        "githubApi": {
+          "id": "h8KehRw87Ac7e5XX",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "branch-renovate",
+              "leftValue": "={{ $json.head.ref }}",
+              "rightValue": "renovate/",
+              "operator": {
+                "type": "string",
+                "operation": "startsWith"
+              }
+            },
+            {
+              "id": "not-reviewed",
+              "leftValue": "={{ $json.labels.filter(l => l.name.startsWith(\"renovate-review/\")).length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            }
+          ]
+        }
+      },
+      "id": "ad3112f5-6fd1-4db6-b147-298d1ef28593",
+      "name": "Unreviewed Renovate PRs",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.4,
+      "position": [
+        720,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "pullRequest",
+        "operation": "getDiff",
+        "pullRequestNumber": "={{ $json.number }}",
+        "owner": {
+          "__rl": true,
+          "mode": "name",
+          "value": "hazim1093"
+        },
+        "repository": {
+          "__rl": true,
+          "mode": "name",
+          "value": "home-lab"
+        }
+      },
+      "id": "1179d9a9-6c90-40ad-b523-4a841cf1e635",
+      "name": "Get PR Diff",
+      "type": "n8n-nodes-base.github",
+      "typeVersion": 1.1,
+      "position": [
+        960,
+        304
+      ],
+      "webhookId": "df1b72d0-da18-4e31-8d28-3d18a5a79ac4",
+      "credentials": {
+        "githubApi": {
+          "id": "h8KehRw87Ac7e5XX",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const diff = $json.diff || '';\nconst bumps = [];\nfor (const section of diff.split('diff --git ').slice(1)) {\n  const lines = section.split('\\n').filter(l => !l.startsWith('---') && !l.startsWith('+++'));\n  const body = lines.map(l => l.slice(1));\n  const oldV = lines.find(l => /^-\\s*version:/.test(l));\n  const newV = lines.find(l => /^\\+\\s*version:/.test(l));\n  const chartLine = body.find(l => /^\\s*chart:\\s*\\S+/.test(l));\n  if (!oldV || !newV || !chartLine) continue;\n  const clean = s => s.replace(/^[-+]\\s*version:\\s*/, '').replace(/[\"']/g, '').trim();\n  const srcIdx = body.findIndex(l => /sourceRef:/.test(l));\n  const repoLine = srcIdx >= 0 ? body.slice(srcIdx).find(l => /^\\s*name:\\s*\\S+/.test(l)) : null;\n  bumps.push({\n    file: section.split('\\n')[0].split(' ')[0].replace(/^a\\//, ''),\n    chart: chartLine.replace(/^\\s*chart:\\s*/, '').replace(/[\"']/g, '').trim(),\n    repository: repoLine ? repoLine.replace(/^\\s*name:\\s*/, '').trim() : '',\n    from: clean(oldV),\n    to: clean(newV)\n  });\n}\nreturn { json: { diff, helmBumps: bumps, isHelmBump: bumps.length > 0 } };"
+      },
+      "id": "d67343fb-b704-423d-bc14-fb5bf03f11ca",
+      "name": "Detect Helm Chart Bumps",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const ROOT = 'https://raw.githubusercontent.com/hazim1093/home-lab/main/';\nconst RAW = ROOT + 'kubernetes/components/flux-system/repos/';\nconst get = (opts) => this.helpers.httpRequest(Object.assign({ method: 'GET', timeout: 30000 }, opts));\nconst ver = (s) => String(s || '').replace(/^.*?(?=\\d+\\.\\d+)/, '');\nconst parts = (s) => ver(s).split(/[.+-]/).map((p) => parseInt(p, 10)).filter((n) => !isNaN(n));\nconst cmp = (a, b) => {\n  const x = parts(a);\n  const y = parts(b);\n  for (let i = 0; i < Math.max(x.length, y.length); i++) {\n    const d = (x[i] || 0) - (y[i] || 0);\n    if (d) return d;\n  }\n  return 0;\n};\nconst ghRepos = (urls, chart) => {\n  const cands = (urls || []).map((u) => /github\\.com\\/([^/\\s]+)\\/([^/\\s#?]+)/.exec(u)).filter(Boolean).map((m) => ({ owner: m[1], repo: m[2].replace(/\\.git$/, '') }));\n  const rank = (c) => (c.repo === chart ? 0 : /chart|helm|hosting/i.test(c.repo) ? 2 : 1);\n  return cands.filter((c, i) => cands.findIndex((d) => d.owner + d.repo === c.owner + c.repo) === i).sort((a, b) => rank(a) - rank(b));\n};\n\nconst chartMeta = async (repoUrl, isOci, chart, version) => {\n  if (isOci) {\n    const m = /^oci:\\/\\/([^/]+)\\/(.+)$/.exec(repoUrl);\n    const host = m[1];\n    const path = m[2].replace(/\\/$/, '') + '/' + chart;\n    const tok = await get({ url: 'https://' + host + '/token?service=' + host + '&scope=repository:' + path + ':pull', json: true });\n    const auth = { Authorization: 'Bearer ' + (tok.token || tok.access_token) };\n    const manifest = await get({ url: 'https://' + host + '/v2/' + path + '/manifests/' + version, headers: Object.assign({ Accept: 'application/vnd.oci.image.manifest.v1+json' }, auth), json: true });\n    const cfg = await get({ url: 'https://' + host + '/v2/' + path + '/blobs/' + manifest.config.digest, headers: auth, json: true });\n    return { appVersion: cfg.appVersion, sources: (cfg.sources || []).concat(cfg.home ? [cfg.home] : []) };\n  }\n  const idx = await get({ url: repoUrl.replace(/\\/$/, '') + '/index.yaml', json: false });\n  const text = String(idx);\n  const start = text.indexOf('\\n  ' + chart + ':\\n');\n  if (start < 0) throw new Error('chart ' + chart + ' not in index.yaml');\n  const rest = text.slice(start + 1);\n  const next = rest.slice(1).search(/\\n  [^\\s-][^\\n]*:\\n/);\n  const section = next < 0 ? rest : rest.slice(0, next + 1);\n  for (const entry of section.split('\\n  - ').slice(1)) {\n    const v = /^ {4}version:\\s*\"?([^\"\\n]+?)\"?\\s*$/m.exec(entry);\n    if (!v || v[1] !== version) continue;\n    const av = /^ {4}appVersion:\\s*\"?([^\"\\n]+?)\"?\\s*$/m.exec(entry);\n    const srcBlock = /^ {4}sources:\\n((?: {4}- [^\\n]+\\n?)+)/m.exec(entry);\n    const home = /^ {4}home:\\s*\"?([^\"\\n]+?)\"?\\s*$/m.exec(entry);\n    const sources = srcBlock ? srcBlock[1].split('\\n').map((l) => l.replace(/^ {4}- /, '').replace(/[\"']/g, '').trim()).filter(Boolean) : [];\n    return { appVersion: av ? av[1] : '', sources: sources.concat(home ? [home[1]] : []) };\n  }\n  throw new Error('chart ' + chart + ' version ' + version + ' not in index.yaml');\n};\n\nconst releaseNotes = async (gh, from, to) => {\n  let rels = [];\n  for (let page = 1; page <= 5; page++) {\n    const batch = await get({ url: 'https://api.github.com/repos/' + gh.owner + '/' + gh.repo + '/releases?per_page=100&page=' + page, headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'n8n-renovate-review' }, json: true });\n    rels = rels.concat(batch);\n    const versioned = batch.filter((r) => parts(r.tag_name).length);\n    if (batch.length < 100 || (versioned.length && versioned.every((r) => cmp(r.tag_name, from) <= 0))) break;\n    if (versioned.some((r) => cmp(r.tag_name, from) <= 0) && page >= 2) break;\n  }\n  const inRange = rels.filter((r) => !r.draft && parts(r.tag_name).length && cmp(r.tag_name, from) > 0 && cmp(r.tag_name, to) <= 0);\n  inRange.sort((a, b) => cmp(a.tag_name, b.tag_name));\n  const skipped = Math.max(0, inRange.length - 40);\n  const shown = inRange.slice(skipped);\n  let out = skipped ? '(' + skipped + ' earlier releases omitted)\\n\\n' : '';\n  const cap = Math.max(400, Math.min(3000, Math.floor(18000 / Math.max(shown.length, 1))));\n  for (const r of shown) {\n    out += '## ' + r.tag_name + (r.prerelease ? ' (prerelease)' : '') + '\\n' + String(r.body || '').slice(0, cap) + '\\n\\n';\n  }\n  return { count: inRange.length, notes: out.slice(0, 20000) };\n};\n\nconst bumps = [];\nfor (const b of $json.helmBumps) {\n  const r = Object.assign({}, b, { appFrom: '', appTo: '', appChanged: false, appRepo: '', notes: '', repoConfig: '', resolved: false, reason: '' });\n  try {\n    r.repoConfig = String(await get({ url: ROOT + b.file, json: false })).slice(0, 8000);\n  } catch (e) {\n    r.repoConfig = '(could not read ' + b.file + ' from main)';\n  }\n  try {\n    const repoFile = String(await get({ url: RAW + b.repository + '.yaml', json: false }));\n    const url = (/^\\s*url:\\s*(\\S+)/m.exec(repoFile) || [])[1];\n    if (!url) throw new Error('no url in HelmRepository ' + b.repository);\n    const isOci = /^\\s*type:\\s*oci/m.test(repoFile) || url.startsWith('oci://');\n    const [oldM, newM] = await Promise.all([chartMeta(url, isOci, b.chart, b.from), chartMeta(url, isOci, b.chart, b.to)]);\n    r.appFrom = oldM.appVersion || '';\n    r.appTo = newM.appVersion || '';\n    r.appChanged = !!r.appFrom && !!r.appTo && r.appFrom !== r.appTo;\n    if (!r.appFrom || !r.appTo) {\n      r.reason = 'chart has no appVersion';\n    } else if (!r.appChanged) {\n      r.resolved = true;\n      r.reason = 'appVersion unchanged';\n    } else {\n      const ghs = ghRepos(newM.sources, b.chart);\n      if (!ghs.length) {\n        r.reason = 'no GitHub source repo found in chart metadata';\n      } else {\n        for (const gh of ghs) {\n          const rn = await releaseNotes(gh, r.appFrom, r.appTo);\n          if (rn.count > 0) {\n            r.appRepo = gh.owner + '/' + gh.repo;\n            r.notes = rn.notes;\n            r.resolved = true;\n            break;\n          }\n        }\n        if (!r.resolved) r.reason = 'no GitHub releases found in ' + ghs.map((g) => g.owner + '/' + g.repo).join(', ') + ' between ' + r.appFrom + ' and ' + r.appTo;\n      }\n    }\n  } catch (e) {\n    r.reason = 'lookup failed: ' + (e && e.message ? e.message : String(e));\n  }\n  bumps.push(r);\n}\nconst unverified = bumps.filter((b) => !b.resolved);\nreturn { json: { diff: $json.diff, helmBumps: bumps, isHelmBump: bumps.length > 0, appUnverified: unverified.length > 0, appUnverifiedReasons: unverified.map((b) => b.chart + ': ' + b.reason) } };\n"
+      },
+      "id": "97a00f7b-c4c9-49bb-8b49-7e1941455a6f",
+      "name": "Resolve App Changelogs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Renovate PR #{{ $(\"Unreviewed Renovate PRs\").item.json.number }}: {{ $(\"Unreviewed Renovate PRs\").item.json.title }}\n\nPR body:\n{{ $(\"Unreviewed Renovate PRs\").item.json.body }}\n\nHelm chart bumps with pre-resolved app versions and app release notes (empty list = no Helm chart bump; \"resolved\": false means the lookup failed, see \"reason\"):\n{{ JSON.stringify($json.helmBumps) }}\n\nDiff (truncated):\n{{ $json.diff.slice(0, 60000) }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You review Renovate dependency PRs for a GitOps Kubernetes home lab (K3s, Flux CD HelmReleases, Traefik Gateway API, MetalLB, PiHole, cert-manager, SOPS, Ansible-managed Raspberry Pi). Decide whether merging would break THIS repo.\n\nBreaking means: major version bumps with documented breaking changes, removed or renamed Helm values or CRDs this repo actually uses, changed API versions, required migrations or manual steps, image changes that need data migration. Patch and minor bumps with no relevant changes are not breaking.\n\nInputs: the PR body and diff, and for Helm chart bumps a list with the resolved chart appVersion change, the app release notes between the two versions (notes), and the HelmRelease as it is on main today (repoConfig).\n\nTools: Read Repo File fetches a text file from the repo main branch by repo-relative path. Fetch Release Notes does an HTTP GET on any URL.\n\nProcess:\n1. Read the release notes. Look for breaking changes, migrations, removed or renamed config keys, changed defaults, removed env vars.\n2. For a Helm chart bump, compare the notes against how this repo configures the app. repoConfig is the HelmRelease. If it uses valuesFrom / a ConfigMap / values files / postRenderers, read those files with Read Repo File (they live next to the HelmRelease, e.g. kubernetes/components/<name>/values.yaml, or are listed in its kustomization.yaml). Check the repo's actual values against removed or renamed keys, new required values, changed defaults and CRD changes.\n3. If an entry has resolved=false, try to find the notes with Fetch Release Notes. If you cannot, say exactly what is unverified.\n4. For plain image tag or digest bumps, read the application release notes for that version range and read the repo files that configure that image.\n\nOutput rules (the output becomes a PR comment, keep it short):\n- summary: at most 2 sentences, the verdict and the main reason.\n- details: at most 5 short bullets, only things that matter to this repo (breaking items, or behaviour changes you checked against the repo config). Do not repeat version numbers, do not describe your process, do not give merge or rollout advice unless a manual step is required.\n- appVersions: one line, chart X -> Y; app A -> B (n/a if not a Helm chart bump).\n- sources: at most 3 URLs or tags you actually used.\n- If you cannot verify safety, set breaking to true and state exactly what is unverified in details.",
+          "maxIterations": 12
+        }
+      },
+      "id": "810c0144-0273-467e-9251-4c806cd80266",
+      "name": "Review Renovate PR",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1680,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "deepseek-flash",
+          "mode": "id"
+        },
+        "responsesApiEnabled": false,
+        "options": {
+          "temperature": 0.1,
+          "maxRetries": 1,
+          "timeout": 90000
+        }
+      },
+      "id": "98eeb4ad-f6f6-4fda-aa48-0816f62302e2",
+      "name": "OpenAI Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        1648,
+        560
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "xSqA9YMmagd9af64",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('url', 'HTTPS URL of a changelog, release notes page or GitHub release API endpoint for the updated dependency') }}",
+        "options": {}
+      },
+      "id": "730945a2-345d-4d7f-8fc7-26f315477fba",
+      "name": "Fetch Release Notes",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [
+        1968,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{ \"breaking\": false, \"summary\": \"One or two sentences: verdict and main reason\", \"details\": [\"short bullet about something that matters to this repo\", \"another short bullet\"], \"appVersions\": \"chart 1.2.3 -> 1.2.4; app 2.0.1 -> 2.0.2 (or n/a if no Helm chart bump)\", \"sources\": [\"https://github.com/org/app/releases/tag/v2.0.2\"] }"
+      },
+      "id": "f0140c89-1a6b-4ccd-8c11-26a768cf2e0d",
+      "name": "Verdict Schema",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        2128,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "fv-breaking",
+              "name": "breaking",
+              "type": "boolean",
+              "value": "={{ $json.output.breaking || $(\"Resolve App Changelogs\").item.json.appUnverified }}"
+            },
+            {
+              "id": "fv-body",
+              "name": "commentBody",
+              "type": "string",
+              "value": "={{ ($json.output.breaking ? \"⚠️ **Potentially breaking - needs a manual look**\" : $(\"Resolve App Changelogs\").item.json.appUnverified ? \"⚠️ **Helm chart bump - app changelog could not be resolved, needs a manual look**\" : \"✅ **All good - safe to merge right away**\") + \"\\n\\n\" + $json.output.summary + \"\\n\\n\" + [].concat($json.output.details || []).map(d => \"- \" + String(d).replace(/^[-*] /, \"\")).join(\"\\n\") + \"\\n\\n---\\n**Versions:** \" + $json.output.appVersions + \"\\n**Sources:** \" + [].concat($json.output.sources || []).join(\" · \") + ($(\"Resolve App Changelogs\").item.json.appUnverified ? \"\\n\\n**Unresolved:** \" + $(\"Resolve App Changelogs\").item.json.appUnverifiedReasons.join(\"; \") : \"\") }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f064fbb6-b70c-45e4-9211-b10685b00147",
+      "name": "Final Verdict",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1920,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "createComment",
+        "owner": {
+          "__rl": true,
+          "mode": "name",
+          "value": "hazim1093"
+        },
+        "repository": {
+          "__rl": true,
+          "mode": "name",
+          "value": "home-lab"
+        },
+        "issueNumber": "={{ $(\"Unreviewed Renovate PRs\").item.json.number }}",
+        "body": "={{ $json.commentBody }}"
+      },
+      "id": "fcf21818-910c-4389-a9a2-1116316702a6",
+      "name": "Comment Verdict",
+      "type": "n8n-nodes-base.github",
+      "typeVersion": 1.1,
+      "position": [
+        2160,
+        304
+      ],
+      "webhookId": "768004ae-b0bb-42a0-aea6-9086b1100467",
+      "credentials": {
+        "githubApi": {
+          "id": "h8KehRw87Ac7e5XX",
+          "name": "GitHub account"
+        }
+      },
+      "disabled": false
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.github.com/repos/hazim1093/home-lab/issues/{{ $(\"Unreviewed Renovate PRs\").item.json.number }}/labels",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { labels: [$(\"Final Verdict\").item.json.breaking ? \"renovate-review/breaking\" : \"renovate-review/safe-to-merge\"] } }}",
+        "options": {}
+      },
+      "id": "b3f88622-6515-488b-af61-ab6ffd2c6000",
+      "name": "Add Verdict Label",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2400,
+        304
+      ],
+      "credentials": {
+        "githubApi": {
+          "id": "h8KehRw87Ac7e5XX",
+          "name": "GitHub account"
+        }
+      },
+      "disabled": false
+    },
+    {
+      "id": "4c1e96d0-3b6c-470d-8c04-206f6d6c1cd9",
+      "name": "Read Repo File",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [
+        1808,
+        560
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://raw.githubusercontent.com/hazim1093/home-lab/main/{{ $fromAI('path', 'Repo-relative path of a text file on the main branch, e.g. kubernetes/components/cilium/values.yaml') }}",
+        "descriptionType": "manual",
+        "toolDescription": "Read a text file from the home-lab repo main branch by repo-relative path. Returns the raw file text."
+      }
+    }
+  ],
+  "connections": {
+    "List Open PRs": {
+      "main": [
+        [
+          {
+            "node": "Unreviewed Renovate PRs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unreviewed Renovate PRs": {
+      "main": [
+        [
+          {
+            "node": "Get PR Diff",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get PR Diff": {
+      "main": [
+        [
+          {
+            "node": "Detect Helm Chart Bumps",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Detect Helm Chart Bumps": {
+      "main": [
+        [
+          {
+            "node": "Resolve App Changelogs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve App Changelogs": {
+      "main": [
+        [
+          {
+            "node": "Review Renovate PR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Review Renovate PR": {
+      "main": [
+        [
+          {
+            "node": "Final Verdict",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Review Renovate PR",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Release Notes": {
+      "ai_tool": [
+        [
+          {
+            "node": "Review Renovate PR",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verdict Schema": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Review Renovate PR",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Final Verdict": {
+      "main": [
+        [
+          {
+            "node": "Comment Verdict",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Comment Verdict": {
+      "main": [
+        [
+          {
+            "node": "Add Verdict Label",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Repo File": {
+      "ai_tool": [
+        [
+          {
+            "node": "Review Renovate PR",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily": {
+      "main": [
+        [
+          {
+            "node": "List Open PRs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "binaryMode": "separate",
+    "timezone": "Europe/Stockholm"
+  },
+  "nodeGroups": []
+}

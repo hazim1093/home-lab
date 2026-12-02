@@ -1,0 +1,51 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: n8n-workflow-sync
+  namespace: n8n
+spec:
+  backoffLimit: 4
+  activeDeadlineSeconds: 900
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: sync
+          image: alpine:3.22
+          command: ["/bin/sh", "-c", "apk add --no-cache curl jq && exec sh /sync/sync.sh"]
+          env:
+            - name: N8N_URL
+              value: http://n8n-main.n8n.svc.cluster.local:5678
+            - name: WORKFLOW_DIR
+              value: /sync
+            - name: N8N_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: n8n-api
+                  key: N8N_API_KEY
+            - name: GITHUB_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: n8n-api
+                  key: GITHUB_TOKEN
+                  optional: true
+            - name: OPENAI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: n8n-api
+                  key: OPENAI_API_KEY
+                  optional: true
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: sync
+              mountPath: /sync
+              readOnly: true
+      volumes:
+        - name: sync
+          configMap:
+            name: n8n-workflow-sync

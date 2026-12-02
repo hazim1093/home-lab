@@ -40,3 +40,4 @@ resources:
 - paperless.yaml
 - cloudflared.yaml
 - n8n.yaml
+- n8n-workflows.yaml
