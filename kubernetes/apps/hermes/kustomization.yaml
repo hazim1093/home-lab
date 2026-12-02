@@ -13,6 +13,7 @@ resources:
   - agent-serviceaccount.yaml
   - agent-extra-clusterrole.yaml
   - agent-clusterrolebinding.yaml
+  - agent-renovate-role.yaml
   - deployment.yaml
   - service.yaml
   - httproute.yaml
