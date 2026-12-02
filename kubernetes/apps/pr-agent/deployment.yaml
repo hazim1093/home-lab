@@ -1,0 +1,69 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pr-agent
+  namespace: pr-agent
+  annotations:
+    reloader.stakater.com/auto: "true"
+spec:
+  replicas: 1
+  # Webhook receiver: one writer, no rolling update needed.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: pr-agent
+  template:
+    metadata:
+      labels:
+        app: pr-agent
+    spec:
+      # Avoid the "pr-agent" Service's PR_AGENT_* env vars landing in dynaconf.
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+      containers:
+      - name: pr-agent
+        # `github_app` target = the webhook server. Note: the `latest` tag is the
+        # CLI target, not this one. Pin the version; bump deliberately.
+        image: pragent/pr-agent:0.49.0-github_app
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: PORT
+          value: "3000"
+        # Importing the app graph costs ~250MB; the homelab webhook load needs
+        # far fewer than the derived default. Workers are forked from one import.
+        - name: GUNICORN_WORKERS
+          value: "2"
+        ports:
+        - name: http
+          containerPort: 3000
+        volumeMounts:
+        - name: settings
+          mountPath: /app/pr_agent/settings_prod
+          readOnly: true
+        readinessProbe:
+          tcpSocket:
+            port: 3000
+          initialDelaySeconds: 15
+          periodSeconds: 10
+          failureThreshold: 12
+        livenessProbe:
+          tcpSocket:
+            port: 3000
+          initialDelaySeconds: 60
+          periodSeconds: 30
+          failureThreshold: 5
+        resources:
+          requests:
+            cpu: 50m
+            memory: 256Mi
+          limits:
+            memory: 1Gi
+      volumes:
+      - name: settings
+        secret:
+          secretName: pr-agent-settings
