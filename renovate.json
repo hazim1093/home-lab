@@ -39,6 +39,20 @@
   ],
   "packageRules": [
     {
+      "description": "UI eXtension 9.2+ requires Home Assistant 2026.12; hold on 9.1.x until Core is upgraded",
+      "matchPackageNames": [
+        "Lint-Free-Technology/uix"
+      ],
+      "allowedVersions": "<=9.1.0"
+    },
+    {
+      "description": "ha-mcp 9.4+ requires Home Assistant 2026.12; hold on 9.2.x until Core is upgraded",
+      "matchPackageNames": [
+        "homeassistant-ai/ha-mcp"
+      ],
+      "allowedVersions": "<=9.2.0"
+    },
+    {
       "description": "Minor and patch updates grouped per dependency",
       "matchUpdateTypes": [
         "minor",
