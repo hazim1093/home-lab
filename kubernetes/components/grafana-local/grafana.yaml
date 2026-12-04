@@ -30,6 +30,10 @@ spec:
         type: Recreate  # RWO volume + sqlite: no overlapping pods
       template:
         spec:
+          volumes:
+          - name: grafana-data
+            persistentVolumeClaim:
+              claimName: grafana-local-pvc
           containers:
           - name: grafana
             resources:
