@@ -7,6 +7,8 @@ data:
   # Declarative installs, applied by the helmrelease init container on pod
   # start. Versions are pinned and bumped by Renovate (renovate.json).
   # components.txt: name|zip_url -> /config/custom_components/<name>
+  # Every install here is git-owned: the Marketplace copies of the same repos
+  # are removed once the reloader rollout below has proven it restores them.
   components.txt: |
     # hacs omitted: HA 2026.11 replaces it with the built-in Marketplace
     xiaomi_miot|https://github.com/al-one/hass-xiaomi-miot/releases/download/v1.1.6/xiaomi_miot.zip
