@@ -43,6 +43,11 @@ spec:
             if [ ! -f "/config/configuration.yaml" ]; then
               cp /defaults/configuration.yaml /config/configuration.yaml
             fi
+            # One-shot migration: widen the theme include to themes/ so the
+            # Fluvy/Hemma theme packs load too (no-op once applied)
+            if grep -q 'include_dir_merge_named themes/mushroom' /config/configuration.yaml 2>/dev/null; then
+              sed -i 's#!include_dir_merge_named themes/mushroom#!include_dir_merge_named themes#' /config/configuration.yaml
+            fi
             # Ensure .storage/http has trusted_proxies (backup restore fails to write it due to EBUSY on config.yaml)
             mkdir -p /config/.storage
             if ! grep -q "use_x_forwarded_for" /config/.storage/http 2>/dev/null; then
