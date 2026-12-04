@@ -194,3 +194,9 @@ spec:
                   - ip: 192.168.0.84
                     hostnames:
                       - bosch-dishwasher-012060522931003141
+              # Reloader restarts the pod when the mounted ConfigMaps change
+              # (configuration.yaml seed, custom components/cards), which the
+              # chart's pod template cannot do by itself
+              - op: add
+                path: /spec/template/metadata/annotations/reloader.stakater.com~1auto
+                value: "true"
