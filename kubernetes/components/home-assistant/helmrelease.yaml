@@ -196,7 +196,10 @@ spec:
                       - bosch-dishwasher-012060522931003141
               # Reloader restarts the pod when the mounted ConfigMaps change
               # (configuration.yaml seed, custom components/cards), which the
-              # chart's pod template cannot do by itself
+              # chart's pod template cannot do by itself. The whole annotations
+              # map is added: the chart renders none, so adding a key inside it
+              # fails the patch ("doc is missing path").
               - op: add
-                path: /spec/template/metadata/annotations/reloader.stakater.com~1auto
-                value: "true"
+                path: /spec/template/metadata/annotations
+                value:
+                  reloader.stakater.com/auto: "true"
