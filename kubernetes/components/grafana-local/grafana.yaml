@@ -16,8 +16,18 @@ spec:
     analytics:
       reporting_enabled: "false"
       check_for_updates: "false"
+  persistentVolumeClaim:
+    spec:
+      accessModes:
+      - ReadWriteOnce
+      storageClassName: local-path
+      resources:
+        requests:
+          storage: 1Gi
   deployment:
     spec:
+      strategy:
+        type: Recreate  # RWO volume + sqlite: no overlapping pods
       template:
         spec:
           containers:

@@ -21,6 +21,8 @@ Sign-up and anonymous access are off, so this is the only way in.
 
 ## State
 
-No PVC: datasources and dashboards are CRs, so the instance is fully
-reproducible and sessions reset on restart. Exposure is LAN-only (Traefik on the
-local domain); the only controls are Grafana's own login plus the network policy.
+Grafana's sqlite DB (service accounts, tokens, users, sessions) lives on a 1Gi
+`local-path` PVC created by the operator (`spec.persistentVolumeClaim`), so it
+survives restarts. Datasources and dashboards are still CRs, re-applied by the
+operator. Exposure is LAN-only (Traefik on the local domain); the only controls
+are Grafana's own login plus the network policy.
