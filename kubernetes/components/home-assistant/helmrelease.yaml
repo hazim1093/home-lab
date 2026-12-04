@@ -15,6 +15,10 @@ spec:
         namespace: flux-system
       interval: 12h
   values:
+    # Reloader restarts the pod when the mounted ConfigMaps change
+    # (configuration.yaml seed, custom components/cards)
+    podAnnotations:
+      reloader.stakater.com/auto: "true"
     persistence:
       enabled: true
       size: 5Gi
@@ -188,18 +192,10 @@ spec:
               kind: StatefulSet
               name: home-assistant
             patch: |-
+              # hostAliases stays a patch: 0.3.93 exposes no value for it
               - op: add
                 path: /spec/template/spec/hostAliases
                 value:
                   - ip: 192.168.0.84
                     hostnames:
                       - bosch-dishwasher-012060522931003141
-              # Reloader restarts the pod when the mounted ConfigMaps change
-              # (configuration.yaml seed, custom components/cards), which the
-              # chart's pod template cannot do by itself. The whole annotations
-              # map is added: the chart renders none, so adding a key inside it
-              # fails the patch ("doc is missing path").
-              - op: add
-                path: /spec/template/metadata/annotations
-                value:
-                  reloader.stakater.com/auto: "true"
