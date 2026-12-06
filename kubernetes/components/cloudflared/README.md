@@ -2,6 +2,16 @@
 
 Cloudflare Tunnel connector (`cloudflare-tunnel` chart, locally-managed). Outbound-only: no inbound port. Exposes nothing until routes are added — with none, every request 404s.
 
+## Layout
+
+`base/` holds the Namespace and HelmRelease, and is reusable by other clusters as a remote kustomize base. It sets no `tunnelName` and ships no Secrets. Each consumer supplies:
+
+- `cloudflared-credentials` (key `credentials.json`)
+- `cloudflared-ingress` (key `values.yaml`)
+- `spec.values.cloudflare.tunnelName`, via a patch on the HelmRelease
+
+This directory is the home-lab overlay: those two Secrets, a NetworkPolicy, and `helmrelease-patch.yaml`.
+
 ## Setup
 
 ```bash
@@ -9,7 +19,7 @@ cloudflared tunnel login
 cloudflared tunnel create home-lab
 ```
 
-Fill `secret.yaml` from `~/.cloudflared/<UUID>.json`, set `tunnelName` in `helmrelease.yaml`, then:
+Fill `secret.yaml` from `~/.cloudflared/<UUID>.json`, set `tunnelName` in `helmrelease-patch.yaml`, then:
 
 ```bash
 export SOPS_AGE_KEY_FILE=.age/key.txt

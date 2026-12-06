@@ -21,7 +21,6 @@ spec:
       valuesKey: values.yaml
   values:
     cloudflare:
-      tunnelName: home-lab
       # Not cloudflare.secret: that renders credentials into these public values.
       secretName: cloudflared-credentials
       enableWarp: false
