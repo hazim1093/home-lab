@@ -20,7 +20,7 @@ spec:
       automountServiceAccountToken: false
       containers:
       - name: workspace
-        image: ghcr.io/outsourc-e/hermes-workspace@sha256:bf0fd5e65c4ec45b7f772630946b60b1b4424b586eeba08ba3afa54da43990fa
+        image: ghcr.io/outsourc-e/hermes-workspace@sha256:0f1688ad9073e2aeda17fd05ff1dac48e6a69c2b687a2b08294dc9703b5f56a2
         imagePullPolicy: IfNotPresent
         env:
         - name: HOST
