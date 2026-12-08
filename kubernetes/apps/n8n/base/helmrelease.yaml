@@ -27,6 +27,7 @@ spec:
     env:
       shared:
         N8N_INSTANCE_OWNER_MANAGED_BY_ENV: "true"
+        N8N_DIAGNOSTICS_ENABLED: "false"
     envFrom:
       shared:
         - secretRef:
