@@ -28,6 +28,8 @@ spec:
       shared:
         N8N_INSTANCE_OWNER_MANAGED_BY_ENV: "true"
         N8N_DIAGNOSTICS_ENABLED: "false"
+        # Keep binary files (PDFs etc.) on the persistent volume, not in the Node heap.
+        N8N_DEFAULT_BINARY_DATA_MODE: "filesystem"
     envFrom:
       shared:
         - secretRef:
