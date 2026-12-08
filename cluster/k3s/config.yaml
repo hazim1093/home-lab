@@ -29,10 +29,9 @@ disable-network-policy: true
 #   - "resolv-conf=/etc/resolv.conf"
 
 # TLS settings
-# Use system certificates
-# tls-san:
-#   - "your-domain.com"
-#   - "192.168.1.100"
+tls-san:
+  - "192.168.0.30"
+  - "192.168.0.100"
 
 # Node labels (optional)
 # node-label:
