@@ -1,0 +1,130 @@
+# Nightly off-cluster backup of Hermes' irreplaceable state.
+#
+# Two-stage design, built on Hermes' own backup mechanism:
+#   1. init "db-snapshot" copies every live SQLite database with Hermes'
+#      sqlite3 backup() primitive (hermes_cli.backup_sqlite._safe_copy_db) —
+#      a consistent, WAL-safe snapshot. A raw file copy of a database taken
+#      mid-write can be corrupt, so restic never reads the live files.
+#   2. init "stage-files" copies the remaining non-recreatable files.
+#   3. "restic" uploads /staging to R2.
+#
+# Only regenerable-by-definition paths (installs, caches, the git clones,
+# skills, logs) live outside this staged set, so they never reach R2.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: hermes-backup
+  namespace: hermes
+spec:
+  schedule: "30 3 * * *"
+  timeZone: Europe/Stockholm
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        spec:
+          restartPolicy: Never
+          initContainers:
+            # WAL-safe snapshot of every live SQLite database, via Hermes' own
+            # sqlite3 backup() path. Fails the job if any database cannot be
+            # snapshotted, so a torn/incomplete set is never uploaded.
+            - name: db-snapshot
+              image: docker.io/nousresearch/hermes-agent:v0.22.2
+              command: ["/opt/hermes/.venv/bin/python", "-c"]
+              args:
+                - |
+                  import sys
+                  sys.path.insert(0, "/opt/hermes")
+                  from pathlib import Path
+                  from hermes_cli.backup_sqlite import _safe_copy_db
+                  home, stage = Path("/opt/data"), Path("/staging")
+                  dbs = [
+                      "state.db", "kanban.db", "shared-state.db",
+                      "response_store.db", "runs_idempotency.db", "projects.db",
+                      "cron/executions.db", "cron/deliveries.db", "cron/notepad.db",
+                  ]
+                  for rel in dbs:
+                      src = home / rel
+                      if not src.exists():
+                          continue
+                      dst = stage / rel
+                      dst.parent.mkdir(parents=True, exist_ok=True)
+                      if not _safe_copy_db(src, dst):
+                          sys.exit(f"WAL-safe copy failed: {rel}")
+                      print(f"snapshot {rel}: {dst.stat().st_size} bytes")
+              volumeMounts:
+                - name: data
+                  mountPath: /opt/data
+                  readOnly: true
+                - name: staging
+                  mountPath: /staging
+            # Everything else that cannot be recreated (plain files and dirs).
+            - name: stage-files
+              image: busybox:1.37
+              command: ["sh", "-c"]
+              args:
+                - |
+                  set -eu
+                  for f in config.yaml SOUL.md .env auth.json .grafana-token; do
+                    if [ -f "/opt/data/$f" ]; then cp -a "/opt/data/$f" "/staging/$f"; fi
+                  done
+                  for d in memories sessions cron vault; do
+                    if [ -d "/opt/data/$d" ]; then
+                      mkdir -p "/staging/$d"
+                      cp -a "/opt/data/$d/." "/staging/$d/"
+                    fi
+                  done
+              volumeMounts:
+                - name: data
+                  mountPath: /opt/data
+                  readOnly: true
+                - name: staging
+                  mountPath: /staging
+          containers:
+            - name: restic
+              image: restic/restic:0.19.1
+              command: ["sh", "-c"]
+              args:
+                - |
+                  set -eu
+                  # Fail closed instead of backing up to nowhere when the repo
+                  # target is not a real s3: URL.
+                  case "${RESTIC_REPOSITORY:-}" in
+                    s3:*) ;;
+                    *) echo "refusing: RESTIC_REPOSITORY is not an s3: URL" >&2; exit 1 ;;
+                  esac
+                  if ! restic snapshots >/dev/null 2>&1; then
+                    echo "no reachable restic repository — run the one-time 'restic init' (see README)" >&2
+                    exit 1
+                  fi
+                  restic backup /staging --host hermes --tag hermes
+              envFrom:
+                - secretRef:
+                    name: hermes-backup-restic
+              env:
+                - name: RESTIC_CACHE_DIR
+                  value: /cache
+              volumeMounts:
+                - name: staging
+                  mountPath: /staging
+                  readOnly: true
+                - name: restic-cache
+                  mountPath: /cache
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 256Mi
+                limits:
+                  memory: 1Gi
+          volumes:
+            - name: data
+              persistentVolumeClaim:
+                claimName: hermes-data
+                readOnly: true
+            - name: staging
+              emptyDir: {}
+            - name: restic-cache
+              emptyDir: {}

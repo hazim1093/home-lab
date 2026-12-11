@@ -37,6 +37,7 @@ resources:
 - obsidian-vault-backup.yaml
 - hermes.yaml
 - hermes-workspace.yaml
+- hermes-backup.yaml
 - paperless.yaml
 - cloudflared.yaml
 - n8n.yaml
