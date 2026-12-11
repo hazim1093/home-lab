@@ -1,0 +1,39 @@
+# Weekly retention for the Hermes off-cluster backup.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: hermes-backup-retention
+  namespace: hermes
+spec:
+  schedule: "0 5 * * 0"
+  timeZone: Europe/Stockholm
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: restic
+              image: restic/restic:0.19.1
+              args:
+                - forget
+                - --host=hermes
+                - --tag=hermes
+                - --keep-daily=7
+                - --keep-weekly=4
+                - --keep-monthly=12
+                - --prune
+              envFrom:
+                - secretRef:
+                    name: hermes-backup-restic
+              env:
+                - name: RESTIC_CACHE_DIR
+                  value: /cache
+              volumeMounts:
+                - name: restic-cache
+                  mountPath: /cache
+          volumes:
+            - name: restic-cache
+              emptyDir: {}
