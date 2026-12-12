@@ -15,3 +15,9 @@ z2m_pan_id: 39632
 
 # Network configuration
 timezone: Europe/Stockholm  # Change to your timezone
+
+# GitOps pull (ansible-pull via systemd timer)
+pull_repo_url: https://github.com/hazim1093/home-lab.git
+pull_branch: main
+pull_interval: 5min
+sops_version: v3.13.3

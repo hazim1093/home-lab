@@ -1,22 +1,10 @@
 ---
-- name: Bootstrap Python on Raspberry Pi
-  hosts: raspberry_pi
-  gather_facts: false
-  become: true
-  tasks:
-    - name: Check if Python3 is installed
-      raw: which python3
-      register: python_check
-      ignore_errors: true
-      changed_when: false
-
-    - name: Install Python3 if not present
-      raw: apt-get update && apt-get install -y python3 python3-apt
-      when: python_check.rc != 0
-
 - name: Setup Raspberry Pi for Zigbee2MQTT
   hosts: raspberry_pi
   become: true
+  vars:
+    # SOPS-encrypted in git; the age key lives only on the Pi
+    z2m_network_key: "{{ (lookup('pipe', 'SOPS_AGE_KEY_FILE=/etc/hallon/age.key sops -d ' ~ playbook_dir ~ '/secrets.sops.yml') | from_yaml).z2m_network_key }}"
   tasks:
     - name: Update apt cache
       apt:
@@ -48,9 +36,14 @@
         enabled: true
         state: started
 
+    - name: Read current timezone
+      command: timedatectl show -p Timezone --value
+      register: current_tz
+      changed_when: false
+
     - name: Set timezone
-      community.general.timezone:
-        name: "{{ timezone }}"
+      command: timedatectl set-timezone {{ timezone }}
+      when: current_tz.stdout != timezone
 
     - name: Configure LED control
       include_tasks: tasks/led_control.yml
@@ -72,6 +65,7 @@
         mode: '0755'
 
     - name: Deploy zigbee2mqtt configuration
+      register: z2m_config
       template:
         src: ../zigbee2mqtt/configuration.yaml
         dest: /opt/zigbee2mqtt/data/configuration.yaml
@@ -88,10 +82,17 @@
         mode: '0644'
 
     - name: Start zigbee2mqtt with docker-compose
-      community.docker.docker_compose_v2:
-        project_src: /opt/zigbee2mqtt
-        state: present
-        pull: always
+      command: docker compose up -d --remove-orphans
+      args:
+        chdir: /opt/zigbee2mqtt
+      register: compose_up
+      changed_when: "'Started' in compose_up.stderr or 'Recreated' in compose_up.stderr or 'Created' in compose_up.stderr"
+
+    - name: Restart zigbee2mqtt when its configuration changed
+      command: docker compose restart
+      args:
+        chdir: /opt/zigbee2mqtt
+      when: z2m_config.changed
 
     - name: Enable docker-compose service on boot
       copy:
