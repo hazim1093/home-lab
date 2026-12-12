@@ -36,14 +36,19 @@
         enabled: true
         state: started
 
-    - name: Read current timezone
-      command: timedatectl show -p Timezone --value
-      register: current_tz
-      changed_when: false
-
+    # timedatectl needs dbus, which DietPi lacks
     - name: Set timezone
-      command: timedatectl set-timezone {{ timezone }}
-      when: current_tz.stdout != timezone
+      file:
+        src: "/usr/share/zoneinfo/{{ timezone }}"
+        dest: /etc/localtime
+        state: link
+        force: true
+
+    - name: Set /etc/timezone
+      copy:
+        content: "{{ timezone }}\n"
+        dest: /etc/timezone
+        mode: '0644'
 
     - name: Configure LED control
       include_tasks: tasks/led_control.yml
