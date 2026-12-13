@@ -13,3 +13,28 @@ services:
     ports:
       # Frontend port
       - "8080:8080"
+
+  # Thread border router: nRF52840 dongle flashed as an OpenThread RCP
+  otbr:
+    container_name: otbr
+    image: openthread/otbr:{{ otbr_tag }}
+    restart: unless-stopped
+    network_mode: host
+    privileged: true
+    command: --radio-url spinel+hdlc+uart://{{ thread_device }} --backbone-interface eth0
+    volumes:
+      - ./otbr:/var/lib/thread
+    devices:
+      - {{ thread_device }}:{{ thread_device }}
+    # web UI :80, REST API :8081
+
+  # Matter controller; Home Assistant connects to ws://<pi-ip>:5580/ws
+  matter-server:
+    container_name: matter-server
+    image: ghcr.io/matter-js/python-matter-server:{{ matter_server_tag }}
+    restart: unless-stopped
+    network_mode: host
+    security_opt:
+      - apparmor:unconfined
+    volumes:
+      - ./matter:/data
