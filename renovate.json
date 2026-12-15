@@ -35,6 +35,17 @@
       "matchStrings": [
         "zigbee2mqtt_version:\\s*[\"']?(?<currentValue>[^\"'\\s]+)[\"']?"
       ]
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^hallon\\/ansible\\/group_vars\\/.+\\.yml$/"
+      ],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "prometheus/node_exporter",
+      "matchStrings": [
+        "node_exporter_version:\\s*[\"']?(?<currentValue>[^\"'\\s]+)[\"']?"
+      ]
     }
   ],
   "packageRules": [

@@ -22,6 +22,25 @@ The Z2M network key is `ansible/secrets.sops.yml` (SOPS, edit with `sops`). Neve
 - **ConBee Device**: `/dev/ttyACM0`
 - **Z2M version**: `zigbee2mqtt_version` in `ansible/group_vars/raspberry_pi.yml` (files live in `/opt/zigbee2mqtt`)
 
+## Metrics
+
+Two containers worth of data for Grafana, all pulled by the cluster - nothing is pushed from the Pi:
+
+- `node-exporter` exposes host CPU, load, RAM, disk/network and thermals on `:9100` (host network).
+- `docker-containers.timer` runs every minute and writes container state - `docker_container_restarts_total`,
+  `_start_time_seconds`, `_running`, `_oom_killed` - into node_exporter's textfile collector. Docker's
+  restart count only exists in the daemon API, so it is read there (no exporter exposes it).
+
+The k3s Grafana Alloy scrapes `192.168.0.39:9100` as job `pi-node-exporter`, instance `hallon`, and remote-writes
+to the same Grafana Cloud stack as the cluster. Labels stay minimal (no namespace/pod), so the Pi is never read
+as a Kubernetes node.
+
+```bash
+curl -s localhost:9100/metrics | grep -E 'node_cpu_seconds_total|docker_container_'
+systemctl list-timers docker-containers.timer   # last/next collection
+cat /var/lib/node_exporter/textfile_collector/docker_containers.prom
+```
+
 ## Common Commands
 
 ```bash

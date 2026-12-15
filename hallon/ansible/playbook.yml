@@ -53,6 +53,9 @@
     - name: Configure LED control
       include_tasks: tasks/led_control.yml
 
+    - name: Configure host and container metrics
+      include_tasks: tasks/metrics.yml
+
     - name: Create zigbee2mqtt directory
       file:
         path: /opt/zigbee2mqtt
