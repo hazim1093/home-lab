@@ -1,5 +1,5 @@
 ---
-- name: Setup Raspberry Pi for Zigbee2MQTT
+- name: Setup Raspberry Pi (Zigbee2MQTT, Thread border router, Matter server)
   hosts: raspberry_pi
   become: true
   vars:
@@ -90,6 +90,21 @@
         group: "{{ ansible_user }}"
         mode: '0644'
       when: z2m_config.changed
+
+    # OTBR forwards between wpan0 and the LAN; host networking blocks per-container sysctls
+    - name: Enable IPv6/IPv4 forwarding for the border router
+      register: fwd
+      copy:
+        dest: /etc/sysctl.d/60-otbr.conf
+        content: |
+          net.ipv6.conf.all.disable_ipv6=0
+          net.ipv6.conf.all.forwarding=1
+          net.ipv4.conf.all.forwarding=1
+        mode: '0644'
+
+    - name: Apply sysctl
+      command: sysctl --system
+      when: fwd.changed
 
     - name: Deploy docker-compose file
       template:
