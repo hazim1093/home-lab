@@ -1,0 +1,52 @@
+---
+# Host metrics for the cluster's Grafana Alloy, which scrapes the Pi on :9100.
+- name: Create node_exporter textfile directory
+  file:
+    path: /var/lib/node_exporter/textfile_collector
+    state: directory
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: '0755'
+
+- name: Deploy Docker container metrics collector
+  copy:
+    src: ../metrics/docker-containers.py
+    dest: /usr/local/bin/docker-containers.py
+    mode: '0755'
+
+# Docker's restart count is only in the daemon API, and no exporter exposes it as
+# a metric, so it is written to node_exporter's textfile collector every minute.
+- name: Install container metrics service and timer
+  copy:
+    dest: "/etc/systemd/system/{{ item.name }}"
+    mode: '0644'
+    content: "{{ item.content }}"
+  loop:
+    - name: docker-containers.service
+      content: |
+        [Unit]
+        Description=Write Docker container state for node_exporter
+        After=docker.service
+        Requires=docker.service
+
+        [Service]
+        Type=oneshot
+        ExecStart=/usr/local/bin/docker-containers.py
+    - name: docker-containers.timer
+      content: |
+        [Unit]
+        Description=Refresh Docker container metrics every minute
+
+        [Timer]
+        OnBootSec=1min
+        OnUnitInactiveSec=1min
+
+        [Install]
+        WantedBy=timers.target
+
+- name: Enable container metrics timer
+  systemd:
+    name: docker-containers.timer
+    enabled: true
+    state: started
+    daemon_reload: true

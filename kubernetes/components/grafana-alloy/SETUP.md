@@ -53,3 +53,14 @@ kubectl logs -n grafana-alloy -l app.kubernetes.io/name=alloy
 In Grafana Cloud, check **Explore** for the `integrations/kubernetes/cadvisor`
 / `integrations/kubernetes/kubelet` metric jobs, and the Loki datasource for
 log lines labeled with `namespace`/`pod`/`container`.
+
+## The Pi (hallon)
+
+Anything off-cluster has no kubelet, so it cannot ship a ServiceMonitor. The Pi
+that runs zigbee2mqtt is scraped as a static target instead (address in `hallon/ansible/inventory.yml`, port `9100`):
+job `pi-node-exporter`, instance `hallon` — one `prometheus.scrape` plus the same
+allowlist the node-exporter ServiceMonitor uses. Its series carry no
+namespace/pod/container labels, so they are never read as a Kubernetes node's.
+The exporter and the container-restart collector live in `hallon/`.
+
+Verify with `up{job="pi-node-exporter"}` (1 = scraped, 0 = Pi or exporter down).
