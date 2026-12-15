@@ -149,6 +149,37 @@ disable_swap() {
     fi
 }
 
+# Fan tachometer for the thermal dashboard. node-exporter ships node_hwmon_fan_rpm and
+# the ServiceMonitor allows it, but only a loaded driver produces the series.
+enable_hwmon_fan() {
+    log_info "Checking fan tachometer (hwmon)..."
+
+    local vendor=""
+    [[ -r /sys/class/dmi/id/sys_vendor ]] && vendor="$(cat /sys/class/dmi/id/sys_vendor)"
+
+    if [[ "$vendor" != *HP* && "$vendor" != *Hewlett* ]]; then
+        log_info "Not an HP board (${vendor:-unknown vendor}) - skipping fan tachometer"
+        return 0
+    fi
+
+    local modload=/etc/modules-load.d/hp-hwmon.conf
+    if [[ ! -f "$modload" ]]; then
+        echo "hp_wmi_sensors" > "$modload"
+        log_success "Persisted hp_wmi_sensors in $modload"
+    fi
+
+    # A missing module must not fail the install (Ubuntu: linux-modules-extra-$(uname -r)).
+    if ! lsmod | grep -q '^hp_wmi_sensors'; then
+        modprobe hp_wmi_sensors 2>/dev/null || log_warning "hp_wmi_sensors unavailable - install linux-modules-extra-$(uname -r)"
+    fi
+
+    if ls /sys/class/hwmon/*/fan*_input >/dev/null 2>&1; then
+        log_success "Fan tachometer present - node_hwmon_fan_rpm will be scraped"
+    else
+        log_warning "No fan*_input in hwmon - the EC owns the fan, so no fan RPM is available"
+    fi
+}
+
 # Install K3s
 install_k3s() {
     log_info "Installing K3s..."
@@ -546,6 +577,7 @@ main() {
     install_prerequisites
     configure_firewall
     disable_swap
+    enable_hwmon_fan
     install_k3s
     configure_kubeconfig
     install_cilium
