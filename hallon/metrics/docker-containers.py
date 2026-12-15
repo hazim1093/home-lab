@@ -40,14 +40,14 @@ def started_epoch(value):
     return datetime.fromisoformat(f"{base}.{fraction}{'+00:00' if zone == 'Z' else zone}").timestamp()
 
 
-def value_of(metric, container):
+def values(container):
     state = container.get("State") or {}
     return {
         "docker_container_restarts_total": container.get("RestartCount", 0),
         "docker_container_start_time_seconds": started_epoch(state.get("StartedAt", "")),
-        "docker_container_running": 1 if state.get("Running") else 0,
-        "docker_container_oom_killed": 1 if state.get("OOMKilled") else 0,
-    }[metric]
+        "docker_container_running": int(bool(state.get("Running"))),
+        "docker_container_oom_killed": int(bool(state.get("OOMKilled"))),
+    }
 
 
 def main():
@@ -55,18 +55,19 @@ def main():
     containers = json.loads(docker("inspect", *ids)) if ids else []
     containers.sort(key=lambda c: (c.get("Name") or "").lstrip("/"))
 
+    rows = [((c.get("Name") or c["Id"][:12]).lstrip("/"), values(c)) for c in containers]
     lines = []
     for metric, (kind, help_text) in FAMILIES.items():
         lines += [f"# HELP {metric} {help_text}", f"# TYPE {metric} {kind}"]
-        for container in containers:
-            name = (container.get("Name") or container["Id"][:12]).lstrip("/")
-            lines.append(f'{metric}{{container="{name}"}} {value_of(metric, container)}')
+        lines += [f'{metric}{{container="{name}"}} {vals[metric]}' for name, vals in rows]
 
     os.makedirs(OUT_DIR, exist_ok=True)
     # Atomic rename: node_exporter must never read a half-written file.
     fd, tmp = tempfile.mkstemp(dir=OUT_DIR, prefix=".docker_containers")
     with os.fdopen(fd, "w") as handle:
         handle.write("\n".join(lines) + "\n")
+    # mkstemp is 0600; the non-root node_exporter container must be able to read it.
+    os.chmod(tmp, 0o644)
     os.replace(tmp, OUT)
 
 

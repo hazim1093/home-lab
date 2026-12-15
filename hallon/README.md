@@ -31,7 +31,7 @@ Two containers worth of data for Grafana, all pulled by the cluster - nothing is
   `_start_time_seconds`, `_running`, `_oom_killed` - into node_exporter's textfile collector. Docker's
   restart count only exists in the daemon API, so it is read there (no exporter exposes it).
 
-The k3s Grafana Alloy scrapes `192.168.0.39:9100` as job `pi-node-exporter`, instance `hallon`, and remote-writes
+The k3s Grafana Alloy scrapes the Pi (address in `ansible/inventory.yml`) on `:9100` as job `pi-node-exporter`, instance `hallon`, and remote-writes
 to the same Grafana Cloud stack as the cluster. Labels stay minimal (no namespace/pod), so the Pi is never read
 as a Kubernetes node.
 

@@ -57,7 +57,7 @@ log lines labeled with `namespace`/`pod`/`container`.
 ## The Pi (hallon)
 
 Anything off-cluster has no kubelet, so it cannot ship a ServiceMonitor. The Pi
-that runs zigbee2mqtt is scraped as a static target instead: `192.168.0.39:9100`,
+that runs zigbee2mqtt is scraped as a static target instead (address in `hallon/ansible/inventory.yml`, port `9100`):
 job `pi-node-exporter`, instance `hallon` — one `prometheus.scrape` plus the same
 allowlist the node-exporter ServiceMonitor uses. Its series carry no
 namespace/pod/container labels, so they are never read as a Kubernetes node's.
