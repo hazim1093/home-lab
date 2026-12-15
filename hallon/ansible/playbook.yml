@@ -69,14 +69,27 @@
         group: "{{ ansible_user }}"
         mode: '0755'
 
-    - name: Deploy zigbee2mqtt configuration
+    # Rendered to a staging path on purpose: z2m rewrites data/configuration.yaml
+    # itself at runtime, so comparing the template against that file reported a
+    # change on every pull and restarted the container every time.
+    - name: Render zigbee2mqtt configuration
       register: z2m_config
       template:
         src: ../zigbee2mqtt/configuration.yaml
+        dest: /opt/zigbee2mqtt/configuration.rendered.yaml
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+        mode: '0644'
+
+    - name: Apply zigbee2mqtt configuration when the git version changed
+      copy:
+        remote_src: true
+        src: /opt/zigbee2mqtt/configuration.rendered.yaml
         dest: /opt/zigbee2mqtt/data/configuration.yaml
         owner: "{{ ansible_user }}"
         group: "{{ ansible_user }}"
         mode: '0644'
+      when: z2m_config.changed
 
     - name: Deploy docker-compose file
       template:

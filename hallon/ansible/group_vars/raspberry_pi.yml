@@ -19,5 +19,8 @@ timezone: Europe/Stockholm  # Change to your timezone
 # GitOps pull (ansible-pull via systemd timer)
 pull_repo_url: https://github.com/hazim1093/home-lab.git
 pull_branch: main
-pull_interval: 5min
+# The pull runs the whole playbook (sops + ansible + docker compose) on a 1 GB Pi,
+# so keep it infrequent enough not to starve zigbee2mqtt (it needs a 5 min interval
+# only if you want config changes to land almost immediately).
+pull_interval: 15min
 sops_version: v3.13.3
