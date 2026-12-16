@@ -23,6 +23,7 @@ data:
     # caps their allowed versions until Core moves)
     uix|https://github.com/Lint-Free-Technology/uix/archive/refs/tags/v9.1.0.zip
     browser_mod|https://github.com/thomasloven/hass-browser_mod/archive/refs/tags/v3.4.2.zip
+    ambilight_sync|https://github.com/uccae/Ambilight-Sync-for-Home-Assistant/archive/refs/tags/v0.6.0.zip
     ha_mcp_tools|https://github.com/homeassistant-ai/ha-mcp/archive/refs/tags/v9.2.0.zip
   # frontend.txt: <path under /config>|<url>; .js = card module file,
   # anything else = theme pack dir
