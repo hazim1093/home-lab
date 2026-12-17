@@ -112,14 +112,17 @@
         protocol: tcp
         destination_port: '8081'
         source: "{{ item.source | default(omit) }}"
+        in_interface: "{{ item.iface | default(omit) }}"
         jump: "{{ item.jump }}"
         ip_version: "{{ item.ip }}"
         action: insert
         rule_num: "{{ item.num }}"
       loop:
-        - { ip: ipv4, num: '1', source: "{{ k3s_node_ip }}", jump: ACCEPT }
-        - { ip: ipv4, num: '2', jump: DROP }
-        - { ip: ipv6, num: '1', jump: DROP }
+        - { ip: ipv4, num: '1', iface: lo, jump: ACCEPT }
+        - { ip: ipv4, num: '2', source: "{{ k3s_node_ip }}", jump: ACCEPT }
+        - { ip: ipv4, num: '3', jump: DROP }
+        - { ip: ipv6, num: '1', iface: lo, jump: ACCEPT }
+        - { ip: ipv6, num: '2', jump: DROP }
 
     # Rendered to a staging path on purpose: z2m rewrites data/configuration.yaml
     # itself at runtime, so comparing the template against that file reported a
