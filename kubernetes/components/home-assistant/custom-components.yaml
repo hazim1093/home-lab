@@ -303,7 +303,7 @@ data:
           - font-size: "0.75em"
           - filter: "opacity(40%)"
           - margin-left: "6px"
-          - max-width: "[[[ return `calc(100% - (9px + ${!variables?.entity_1 && !variables?.entity_2 ? 5 : 0}px))`; ]]]"
+          - max-width: "[[[ return 'calc(100% - (' + (9 + (!variables?.entity_1 && !variables?.entity_2 ? 5 : 0)) + 'px))'; ]]]"
           - text-overflow: "ellipsis"
           - overflow: "hidden"
           - margin-top: "[[[ return !variables?.entity_1 ? '-24%' : '-15%'; ]]]"
@@ -314,7 +314,7 @@ data:
           - font-size: "0.85em"
           - margin-left: "6px"
           - margin-bottom: "[[[ return !variables?.entity_1 ? (!variables?.entity_2 ? '15.8%' : '24%') : '15%'; ]]]"
-          - max-width: "[[[ return `calc(100% - (12px + ${!variables?.entity_2 ? 5 : 0}px))`; ]]]"
+          - max-width: "[[[ return 'calc(100% - (' + (12 + (!variables?.entity_2 ? 5 : 0)) + 'px))'; ]]]"
           - text-overflow: "ellipsis"
           - overflow: "hidden"
         state:
