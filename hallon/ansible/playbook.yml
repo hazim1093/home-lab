@@ -81,7 +81,7 @@
         state: directory
         mode: '0755'
 
-    # The matter-server image runs as uid/gid 1000
+    # matter-server runs as uid 1000
     - name: Create Matter server data directory
       file:
         path: /opt/zigbee2mqtt/matter
@@ -90,8 +90,7 @@
         group: '1000'
         mode: '0755'
 
-    # OTBR routes between Thread (wpan0) and the LAN. With forwarding on, the kernel
-    # ignores RAs unless accept_ra=2, which would drop the Pi's IPv6 default route.
+    # accept_ra=2 keeps the IPv6 default route once forwarding is on
     - name: Set IPv6 sysctls for the Thread border router
       sysctl:
         name: "{{ item.name }}"
@@ -104,10 +103,7 @@
         - { name: net.ipv6.conf.eth0.accept_ra, value: '2' }
         - { name: net.ipv6.conf.eth0.accept_ra_rt_info_max_plen, value: '64' }
 
-    # OTBR's REST API is unauthenticated and can rewrite the Thread dataset, so only the
-    # k3s node (Home Assistant) may reach it. Host-network containers bypass Docker's
-    # chains, hence plain INPUT rules. Not persisted: the pull re-applies them 2 min after
-    # boot. Matter's UI/WebSocket on 5580 is deliberately LAN-open.
+    # Host-network containers bypass Docker's chains. Not persisted: the pull re-applies after boot.
     - name: Restrict the OTBR REST port to the k3s node
       iptables:
         chain: INPUT

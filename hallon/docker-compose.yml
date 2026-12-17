@@ -14,8 +14,7 @@ services:
       # Frontend port
       - "8080:8080"
 
-  # Thread border router. REST API :8081 (HA, firewalled to the k3s node), web UI :8082.
-  # Radio is pinned by /dev/serial/by-id so it can't swap with the ConBee.
+  # REST :8081 is firewalled to the k3s node (playbook), web UI :8082
   otbr:
     container_name: otbr
     image: openthread/border-router:{{ otbr_version }}
@@ -33,13 +32,12 @@ services:
       - OT_RCP_DEVICE=spinel+hdlc+uart://{{ thread_device }}?uart-baudrate=1000000
       - OT_INFRA_IF=eth0
       - OT_THREAD_IF=wpan0
-      # The image defaults to 127.0.0.1 for REST and :8080 for the web UI (taken by z2m)
+      # image defaults: REST on 127.0.0.1, web on :8080 (z2m's)
       - OT_REST_LISTEN_ADDR=0.0.0.0
       - OT_REST_LISTEN_PORT=8081
       - OT_WEB_LISTEN_ADDR=0.0.0.0
       - OT_WEB_LISTEN_PORT=8082
 
-  # Matter controller. WebSocket + web UI both on :5580.
   matter-server:
     container_name: matter-server
     image: ghcr.io/matter-js/matterjs-server:{{ matter_server_version }}
