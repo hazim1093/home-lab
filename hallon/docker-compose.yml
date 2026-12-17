@@ -14,6 +14,42 @@ services:
       # Frontend port
       - "8080:8080"
 
+  # Thread border router. REST API :8081 (HA, firewalled to the k3s node), web UI :8082.
+  # Radio is pinned by /dev/serial/by-id so it can't swap with the ConBee.
+  otbr:
+    container_name: otbr
+    image: openthread/border-router:{{ otbr_version }}
+    restart: unless-stopped
+    network_mode: host
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - {{ thread_device }}:{{ thread_device }}
+      - /dev/net/tun:/dev/net/tun
+    volumes:
+      - ./otbr:/data
+    environment:
+      - TZ={{ timezone }}
+      - OT_RCP_DEVICE=spinel+hdlc+uart://{{ thread_device }}?uart-baudrate=1000000
+      - OT_INFRA_IF=eth0
+      - OT_THREAD_IF=wpan0
+      # The image defaults to 127.0.0.1 for REST and :8080 for the web UI (taken by z2m)
+      - OT_REST_LISTEN_ADDR=0.0.0.0
+      - OT_REST_LISTEN_PORT=8081
+      - OT_WEB_LISTEN_ADDR=0.0.0.0
+      - OT_WEB_LISTEN_PORT=8082
+
+  # Matter controller. WebSocket + web UI both on :5580.
+  matter-server:
+    container_name: matter-server
+    image: ghcr.io/matter-js/matterjs-server:{{ matter_server_version }}
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - ./matter:/data
+    environment:
+      - TZ={{ timezone }}
+
   # Host metrics for the cluster's Grafana Alloy, which scrapes <pi-ip>:9100
   # (job "pi-node-exporter", instance "hallon").
   node-exporter:

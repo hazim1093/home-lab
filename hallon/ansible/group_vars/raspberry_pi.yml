@@ -4,7 +4,13 @@ mosquitto_port: 1883
 
 # Zigbee2MQTT configuration
 zigbee2mqtt_version: 2.14.3
-zigbee_device: /dev/ttyACM0  # ConBee USB device
+# zigbee_device (ConBee) and thread_device (Thread RCP dongle) are /dev/serial/by-id
+# paths in secrets.sops.yml: /dev/ttyACM* numbering can swap between the two at startup.
+
+# Thread border router + Matter server (HA in k3s connects to both)
+otbr_version: sha-84213ac  # openthread/border-router publishes only sha-* tags
+matter_server_version: 1.6.2
+k3s_node_ip: 192.168.0.100  # k3s node mini-pc-01; HA reaches the OTBR REST API from here
 
 # Prometheus host metrics for the cluster's Grafana Alloy (scrapes this Pi on :9100)
 node_exporter_version: 1.13.1
