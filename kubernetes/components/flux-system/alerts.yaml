@@ -16,13 +16,15 @@ metadata:
 spec:
   providerRef:
     name: slack-provider
-  eventSeverity: info
-  exclusionList:
-  - "^Dependencies do not meet ready condition"
+  eventSeverity: error
   eventSources:
   - kind: GitRepository
     name: '*'
   - kind: HelmRelease
+    name: '*'
+  - kind: HelmRepository
+    name: '*'
+  - kind: HelmChart
     name: '*'
   - kind: Kustomization
     name: '*'
