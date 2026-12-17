@@ -1,0 +1,272 @@
+# Alerts for the hallon Raspberry Pi (host + Docker containers).
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaAlertRuleGroup
+metadata:
+  name: hallon
+  namespace: grafana-operator
+spec:
+  instanceSelector:
+    matchLabels:
+      dashboards: grafana-cloud
+  folderUID: a6bbd5df-60b3-45c7-861e-dff787bdcb42
+  interval: 1m
+  name: hallon
+  rules:
+  - uid: hallon-down
+    title: Hallon Pi not reporting
+    condition: C
+    for: 2m
+    noDataState: OK
+    execErrState: Error
+    notificationSettings:
+      receiver: slack
+    labels:
+      severity: critical
+    annotations:
+      summary: "Hallon sent no metrics for 5 minutes"
+      description: "Pi, network or node-exporter is down. Zigbee, Thread and Matter are offline until it is back."
+    data:
+    - refId: A
+      datasourceUid: grafanacloud-prom
+      relativeTimeRange:
+        from: 600
+        to: 0
+      model:
+        editorMode: code
+        expr: 'absent_over_time(node_load1{instance="hallon"}[5m])'
+        instant: true
+        queryType: instant
+        refId: A
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        type: reduce
+        expression: A
+        reducer: last
+        refId: B
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0
+        refId: C
+  - uid: hallon-container-down
+    title: Hallon container down
+    condition: C
+    for: 2m
+    noDataState: OK
+    execErrState: Error
+    notificationSettings:
+      receiver: slack
+    labels:
+      severity: critical
+    annotations:
+      summary: "{{ $labels.container }} is not running on hallon"
+      description: "Check: ssh hallon docker ps -a; docker logs {{ $labels.container }}"
+    data:
+    - refId: A
+      datasourceUid: grafanacloud-prom
+      relativeTimeRange:
+        from: 600
+        to: 0
+      model:
+        editorMode: code
+        expr: 'sum by (container) (docker_container_running{instance="hallon"} == bool 0)'
+        instant: true
+        queryType: instant
+        refId: A
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        type: reduce
+        expression: A
+        reducer: last
+        refId: B
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0
+        refId: C
+  - uid: hallon-container-restart-loop
+    title: Hallon container restarting repeatedly
+    condition: C
+    for: 5m
+    noDataState: OK
+    execErrState: Error
+    notificationSettings:
+      receiver: slack
+    labels:
+      severity: warning
+    annotations:
+      summary: "{{ $labels.container }} restarted more than 3 times in an hour on hallon"
+      description: "Looks like a crash loop. Check: ssh hallon docker logs {{ $labels.container }}"
+    data:
+    - refId: A
+      datasourceUid: grafanacloud-prom
+      relativeTimeRange:
+        from: 3600
+        to: 0
+      model:
+        editorMode: code
+        expr: 'sum by (container) (increase(docker_container_restarts_total{instance="hallon"}[1h])) > bool 3'
+        instant: true
+        queryType: instant
+        refId: A
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        type: reduce
+        expression: A
+        reducer: last
+        refId: B
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0
+        refId: C
+  - uid: hallon-disk
+    title: Hallon disk filling up
+    condition: C
+    for: 10m
+    noDataState: OK
+    execErrState: Error
+    notificationSettings:
+      receiver: slack
+    labels:
+      severity: warning
+    annotations:
+      summary: "Hallon root filesystem is over 85% used or will fill within 24h"
+      description: "A full SD card corrupts. Check: ssh hallon df -h; docker system df"
+    data:
+    - refId: A
+      datasourceUid: grafanacloud-prom
+      relativeTimeRange:
+        from: 21600
+        to: 0
+      model:
+        editorMode: code
+        expr: 'count((100 * (1 - node_filesystem_avail_bytes{instance="hallon",mountpoint="/"} / node_filesystem_size_bytes{instance="hallon",mountpoint="/"}) > 85) or (predict_linear(node_filesystem_avail_bytes{instance="hallon",mountpoint="/"}[6h], 24 * 3600) < 0))'
+        instant: true
+        queryType: instant
+        refId: A
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        type: reduce
+        expression: A
+        reducer: last
+        refId: B
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0
+        refId: C
+  - uid: hallon-temp
+    title: Hallon overheating
+    condition: C
+    for: 10m
+    noDataState: OK
+    execErrState: Error
+    notificationSettings:
+      receiver: slack
+    labels:
+      severity: warning
+    annotations:
+      summary: "Hallon CPU above 75C for 10 minutes"
+      description: "The Pi throttles at 80C. Check airflow and load."
+    data:
+    - refId: A
+      datasourceUid: grafanacloud-prom
+      relativeTimeRange:
+        from: 600
+        to: 0
+      model:
+        editorMode: code
+        expr: 'max(node_thermal_zone_temp{instance="hallon"}) > bool 75'
+        instant: true
+        queryType: instant
+        refId: A
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        type: reduce
+        expression: A
+        reducer: last
+        refId: B
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0
+        refId: C
+  - uid: hallon-memory
+    title: Hallon memory pressure
+    condition: C
+    for: 10m
+    noDataState: OK
+    execErrState: Error
+    notificationSettings:
+      receiver: slack
+    labels:
+      severity: warning
+    annotations:
+      summary: "Hallon has under 10% memory available or a container was OOM-killed"
+      description: "Check: ssh hallon docker stats --no-stream"
+    data:
+    - refId: A
+      datasourceUid: grafanacloud-prom
+      relativeTimeRange:
+        from: 600
+        to: 0
+      model:
+        editorMode: code
+        expr: 'count((100 * node_memory_MemAvailable_bytes{instance="hallon"} / node_memory_MemTotal_bytes{instance="hallon"} < 10) or (docker_container_oom_killed{instance="hallon"} == 1))'
+        instant: true
+        queryType: instant
+        refId: A
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        type: reduce
+        expression: A
+        reducer: last
+        refId: B
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0
+        refId: C
