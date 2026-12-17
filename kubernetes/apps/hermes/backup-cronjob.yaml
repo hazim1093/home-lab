@@ -108,6 +108,8 @@ spec:
               /opt/data/workspace
               /opt/data/desktop
               /opt/data/plans
+              /opt/data/sessions/request_dump_*
+              /opt/data/cron/output
               /opt/data/*.db
               /opt/data/**/*.db
               *.lock
