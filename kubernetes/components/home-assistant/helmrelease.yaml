@@ -177,6 +177,21 @@ spec:
                 echo "$dest installed"
               done < /custom-components/frontend.txt
             fi
+
+            # Dashboard YAML owned by git (custom-components.yaml), copied to where
+            # the Minimalist integration reads it on every start.
+            if [ -f /custom-components/ui-lovelace.yaml ]; then
+              mkdir -p /config/ui_lovelace_minimalist/dashboard
+              cp /custom-components/ui-lovelace.yaml \
+                /config/ui_lovelace_minimalist/dashboard/ui-lovelace.yaml
+              echo "ui-lovelace.yaml installed"
+            fi
+            if [ -f /custom-components/custom_card_room_8.yaml ]; then
+              mkdir -p /config/ui_lovelace_minimalist/custom_cards
+              cp /custom-components/custom_card_room_8.yaml \
+                /config/ui_lovelace_minimalist/custom_cards/custom_card_room_8.yaml
+              echo "custom_card_room_8.yaml installed"
+            fi
         volumeMounts:
           - name: home-assistant
             mountPath: /config

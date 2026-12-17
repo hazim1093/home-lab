@@ -24,6 +24,8 @@ data:
     browser_mod|https://github.com/thomasloven/hass-browser_mod/archive/refs/tags/v3.4.2.zip
     ambilight_sync|https://github.com/uccae/Ambilight-Sync-for-Home-Assistant/archive/refs/tags/v0.6.0.zip
     ha_mcp_tools|https://github.com/homeassistant-ai/ha-mcp/archive/refs/tags/v9.2.0.zip
+    # Minimalist dashboard framework (yaml-mode dashboard, see ui-lovelace.yaml below)
+    ui_lovelace_minimalist|https://github.com/UI-Lovelace-Minimalist/UI/releases/download/v1.5.10/ui_lovelace_minimalist.zip
   # frontend.txt: <path under /config>|<url>; .js = card module file,
   # anything else = theme pack dir
   frontend.txt: |
@@ -31,3 +33,562 @@ data:
     www/community/Bubble-Card/bubble-card.js|https://github.com/Clooos/Bubble-Card/archive/refs/tags/v3.3.0.zip
     themes/mushroom|https://github.com/piitaya/lovelace-mushroom-themes/archive/refs/tags/v0.0.11.zip
     www/community/button-card/button-card.js|https://github.com/custom-cards/button-card/releases/download/v7.1.1/button-card.js
+    www/community/vertical-stack-in-card/vertical-stack-in-card.js|https://github.com/ofekashery/vertical-stack-in-card/releases/download/v1.1.4/vertical-stack-in-card.js
+  # Dashboard files for the Minimalist framework, copied into /config by the
+  # install-custom-components init container. Git owns both, so edits land as a
+  # commit and are reapplied on every pod start.
+  ui-lovelace.yaml: |
+    ---
+    # Minimalist dashboard (yaml mode). Written to
+    # /config/ui_lovelace_minimalist/dashboard/ui-lovelace.yaml by the init container.
+    button_card_templates: !include_dir_merge_named "../../custom_components/ui_lovelace_minimalist/__ui_minimalist__/ulm_templates/"
+
+    title: "Minimalist"
+    theme: "minimalist-desktop"
+    background: "var(--background-image)"
+
+    views:
+      - title: "Home"
+        path: "home"
+        icon: "mdi:home"
+        cards:
+          # Top row: three mushroom cards in one stack
+          - type: "custom:vertical-stack-in-card"
+            horizontal: true
+            cards:
+              - type: "custom:mushroom-template-card"
+                entity: "weather.forecast_home"
+                icon: >-
+                  {% set m = {'sunny': 'mdi:weather-sunny', 'clear-night': 'mdi:weather-night',
+                              'cloudy': 'mdi:weather-cloudy', 'partlycloudy': 'mdi:weather-partly-cloudy',
+                              'rainy': 'mdi:weather-rainy', 'pouring': 'mdi:weather-pouring',
+                              'snowy': 'mdi:weather-snowy', 'fog': 'mdi:weather-fog',
+                              'windy': 'mdi:weather-windy', 'lightning': 'mdi:weather-lightning'} %}
+                  {{ m.get(states('weather.forecast_home'), 'mdi:weather-cloudy') }}
+                icon_color: amber
+                primary: "{{ state_attr('weather.forecast_home', 'temperature') }}°"
+                secondary: >-
+                  {{ state_attr('weather.forecast_home', 'humidity') }}%
+                  | {{ state_attr('weather.forecast_home', 'apparent_temperature') }}°
+                tap_action:
+                  action: more-info
+
+              - type: "custom:mushroom-template-card"
+                entity: "sensor.nord_pool_se3_current_price"
+                icon: "mdi:home"
+                icon_color: yellow
+                primary: "{{ states('sensor.deerma_jsq_4e74_temperature') }}°"
+                secondary: >-
+                  {{ states('sensor.deerma_jsq_4e74_relative_humidity') }}%
+                  | {{ states('sensor.nord_pool_se3_current_price') }} {{ state_attr('sensor.nord_pool_se3_current_price', 'unit_of_measurement') }}
+                tap_action:
+                  action: more-info
+
+              - type: "custom:mushroom-template-card"
+                entity: "sensor.household_power_estimate"
+                icon: "mdi:lightning-bolt"
+                icon_color: green
+                primary: "{{ states('sensor.household_power_estimate') | round(0) }} W"
+                secondary: "{{ states('sensor.household_energy_estimate') }} kWh"
+                tap_action:
+                  action: more-info
+
+          # Rooms, two per row
+          - type: "grid"
+            columns: 2
+            square: false
+            cards:
+              - type: "custom:button-card"
+                template:
+                  - "custom_card_room_8"
+                  - "yellow_on"
+                name: "Hallway"
+                entity: "light.kajplats_e27_ws_g95_clear_806lm"
+                icon: "mdi:door"
+                variables:
+                  label_use_brightness: true
+                  entity_1:
+                    entity_id: "light.kajplats_e27_ws_g95_clear_806lm_2"
+                    icon: "mdi:ceiling-light"
+                    templates:
+                      - "yellow_on"
+
+              - type: "custom:button-card"
+                template:
+                  - "custom_card_room_8"
+                  - "blue_on"
+                name: "Bedroom"
+                entity: "light.yeelink_color2_b2c4_light"
+                icon: "mdi:bed"
+                variables:
+                  label_use_brightness: true
+                  label_use_temperature: true
+                  label_use_temperature_entity: "sensor.deerma_jsq_4e74_temperature"
+                  entity_1:
+                    entity_id: "switch.fan_switch"
+                    icon: "mdi:fan"
+                    templates:
+                      - "blue_on"
+                  entity_2:
+                    entity_id: "humidifier.deerma_jsq_4e74_humidifier"
+                    icon: "mdi:air-humidifier"
+                    templates:
+                      - "blue_on"
+                  entity_3:
+                    entity_id: "light.deerma_jsq_4e74_indicator_light"
+                    icon: "mdi:led-outline"
+
+              - type: "custom:button-card"
+                template:
+                  - "custom_card_room_8"
+                  - "purple_on"
+                name: "Living Room"
+                entity: "light.philips_hue_1"
+                icon: "mdi:sofa"
+                variables:
+                  label_use_brightness: true
+                  entity_1:
+                    entity_id: "light.philips_hue_2"
+                    icon: "mdi:ceiling-light"
+                    templates:
+                      - "purple_on"
+                  entity_2:
+                    entity_id: "media_player.living_room_philips_tv"
+                    icon: "mdi:television"
+                    tap_action:
+                      action: more-info
+                  entity_3:
+                    entity_id: "light.living_room_philips_tv_ambilight"
+                    icon: "mdi:television-ambient-light"
+                    templates:
+                      - "purple_on"
+                  entity_4:
+                    entity_id: "switch.living_room_philips_tv_ambilight_hue"
+                    icon: "mdi:lightbulb-group"
+                    templates:
+                      - "purple_on"
+                  entity_5:
+                    entity_id: "switch.living_room_ambilight_sync_android_tv_ambilight_sync"
+                    icon: "mdi:sync"
+                    templates:
+                      - "purple_on"
+                  entity_6:
+                    entity_id: "vacuum.roborock_s5_1b40_robot_cleaner"
+                    icon: "mdi:robot-vacuum"
+                    tap_action:
+                      action: more-info
+                  entity_7:
+                    entity_id: "sensor.roborock_s5_1b40_battery_level"
+                    icon: "mdi:battery"
+                    tap_action:
+                      action: more-info
+
+              - type: "custom:button-card"
+                template:
+                  - "custom_card_room_8"
+                  - "grey_on"
+                name: "Kitchen"
+                entity: "switch.bosch_dishwasher_power"
+                icon: "mdi:silverware-fork-knife"
+                variables:
+                  entity_1:
+                    entity_id: "sensor.bosch_dishwasher_operation_state"
+                    icon: "mdi:state-machine"
+                    tap_action:
+                      action: more-info
+                  entity_2:
+                    entity_id: "sensor.bosch_dishwasher_program_progress"
+                    icon: "mdi:progress-clock"
+                    tap_action:
+                      action: more-info
+                  entity_3:
+                    entity_id: "sensor.bosch_dishwasher_remaining_program_time"
+                    icon: "mdi:timer-outline"
+                    tap_action:
+                      action: more-info
+                  entity_4:
+                    entity_id: "button.bosch_dishwasher_start"
+                    icon: "mdi:play-circle-outline"
+                    tap_action:
+                      action: call-service
+                      service: button.press
+                      service_data:
+                        entity_id: "button.bosch_dishwasher_start"
+
+              - type: "custom:button-card"
+                template:
+                  - "custom_card_room_8"
+                  - "green_on"
+                name: "Office"
+                entity: "switch.smart_socket"
+                icon: "mdi:desktop-classic"
+                variables: {}
+
+              - type: "custom:button-card"
+                template: "card_media_player"
+                entity: "media_player.living_room_philips_tv"
+                variables:
+                  ulm_card_media_player_enable_controls: true
+                  ulm_card_media_player_enable_art: true
+  custom_card_room_8.yaml: |
+    ---
+    custom_card_room_8:
+      template:
+        - "ulm_translation_engine"
+      variables:
+        label_use_brightness: false
+        label_use_temperature: false
+        label_use_temperature_entity:
+        ulm_card_light_enable_popup: false
+        ulm_card_tap_action: "toggle"
+        ulm_card_hold_action: "more-info"
+        ulm_card_double_tap_action: "more-info"
+      tap_action:
+        action: "toggle"
+        haptic: "medium"
+      double_tap_action:
+        action: "more-info"
+        haptic: "heavy"
+      hold_action:
+        action: "none"
+        haptic: "success"
+      color: "var(--google-grey-500)"
+      size: "45%"
+      aspect_ratio: "1/1"
+      show_icon: true
+      show_label: true
+      show_name: true
+      icon: "mdi:sofa-single"
+      label: |-
+        [[[
+          var label = variables.ulm_translation_state;
+          var bri = Math.round(entity?.attributes?.brightness / 2.55);
+
+          if (variables.label_use_brightness && entity?.state == "on" && entity?.attributes?.brightness != null) {
+            label = (bri ? bri : "0") + "%";
+          }
+
+          if (variables.label_use_temperature ) {
+            label += " | " + (states[variables.label_use_temperature_entity].attributes.current_temperature || states[variables.label_use_temperature_entity].attributes.temperature || states[variables.label_use_temperature_entity].state || entity?.attributes?.current_temperature || entity?.attributes?.temperature || entity?.state || '-') + (entity?.attributes?.unit_of_measurement || '°');
+          }
+
+          return label;
+        ]]]
+      state:
+        - value: "unavailable"
+          styles:
+            custom_fields:
+              notification:
+                - border-radius: "50%"
+                - border: "2px solid var(--card-background-color)"
+                - width: "24.5px"
+                - height: "24.5px"
+                - position: "absolute"
+                - left: "50%"
+                - top: "50%"
+                - transform: "translate(-50%,-50%)"
+                - margin-top: "35%"
+                - margin-left: "-35%"
+                - line-height: 0
+                - display: "grid"
+                - background-color: "[[[ return 'rgba(var(--color-red),1)'; ]]]"
+      styles:
+        icon:
+          - color: "rgba(var(--color-theme),0.2)"
+          - margin-left: "12%"
+        label:
+          - justify-self: "start"
+          - align-self: "start"
+          - font-weight: "bold"
+          - font-size: "0.75em"
+          - filter: "opacity(40%)"
+          - margin-left: "6px"
+          - max-width: "[[[ return `calc(100% - (9px + ${!variables?.entity_1 && !variables?.entity_2 ? 5 : 0}px))`; ]]]"
+          - text-overflow: "ellipsis"
+          - overflow: "hidden"
+          - margin-top: "[[[ return !variables?.entity_1 ? '-24%' : '-15%'; ]]]"
+        name:
+          - justify-self: "start"
+          - align-self: "end"
+          - font-weight: "bold"
+          - font-size: "0.85em"
+          - margin-left: "6px"
+          - margin-bottom: "[[[ return !variables?.entity_1 ? (!variables?.entity_2 ? '15.8%' : '24%') : '15%'; ]]]"
+          - max-width: "[[[ return `calc(100% - (12px + ${!variables?.entity_2 ? 5 : 0}px))`; ]]]"
+          - text-overflow: "ellipsis"
+          - overflow: "hidden"
+        state:
+          - justify-self: "start"
+          - font-weight: "bold"
+          - font-size: "0.75em"
+          - filter: "opacity(40%)"
+          - margin-left: "6px"
+        img_cell:
+          - background-color: "rgba(var(--color-theme),0.05)"
+          - border-radius: "40%"
+          - width: "62%"
+          - height: "62%"
+          - max-width: "none"
+          - max-height: "none"
+          - position: "absolute"
+          - left: "-15%"
+          - top: "51%"
+          # - transform: "translate(-50%,-50%)"
+          # - margin-top: "25%"
+          # - margin-left: "-25%"
+        grid:
+          - grid-template-areas: "[[[ return !variables?.entity_1 ? (!variables?.entity_2 ? `'n n n' 'l l i3' 'i i i4'` : `'n n i2' 'l l i3' 'i i i4'`) : `'n n i5 i1' 'l l i6 i2' 'i i i7 i3' 'i i i8 i4'`; ]]]"
+          - grid-template-columns: "[[[ return !variables?.entity_1 ? '1fr 1fr 1fr' : '1fr 1fr 1fr 1fr'; ]]]"
+          - grid-template-rows: "[[[ return !variables?.entity_1 ? '1fr 1fr 1fr' : '1fr 1fr 1fr 1fr'; ]]]"
+          - justify-items: "center"
+        card:
+          - border-radius: "20px"
+          - box-shadow: "var(--box-shadow)"
+          - padding: "5px"
+          - transform: "translateZ(0)"
+        custom_fields:
+          i1: &widget_icon_room_8_styling
+            - border-radius: "50%"
+            - width: "87%"
+            - height: "87%"
+            - line-height: 0
+            - display: "grid"
+          i2: *widget_icon_room_8_styling
+          i3: *widget_icon_room_8_styling
+          i4: *widget_icon_room_8_styling
+          i5: *widget_icon_room_8_styling
+          i6: *widget_icon_room_8_styling
+          i7: *widget_icon_room_8_styling
+          i8: *widget_icon_room_8_styling
+      custom_fields:
+        notification: >
+          [[[
+            if (entity?.state == 'unavailable'){
+              return '<ha-icon icon="mdi:exclamation" style="width: 50%; height: 50%; color: var(--primary-background-color);"></ha-icon>';
+            }
+          ]]]
+
+        i1:
+          card:
+            type: "custom:button-card"
+            template: >
+              [[[
+                let templates = [ 'widget_icon_room_8' ];
+                if (variables?.entity_1?.templates?.length) {
+                  templates.push(...variables.entity_1.templates);
+                }
+                return templates;
+              ]]]
+            variables: "[[[ return variables?.entity_1; ]]]"
+            state:
+              - operator: "template"
+                value: "[[[ return !variables.entity_1; ]]]"
+                styles:
+                  card:
+                    - display: "none"
+            entity: "[[[ return variables?.entity_1?.entity_id; ]]]"
+            icon: "[[[ return variables?.entity_1?.icon; ]]]"
+            styles:
+              mwc-ripple:
+                - display: "none"
+
+        i2:
+          card:
+            type: "custom:button-card"
+            template: >
+              [[[
+                let templates = [ 'widget_icon_room_8' ];
+                if (variables?.entity_2?.templates?.length) {
+                  templates.push(...variables.entity_2.templates);
+                }
+                return templates;
+              ]]]
+            variables: "[[[ return variables?.entity_2; ]]]"
+            state:
+              - operator: "template"
+                value: "[[[ return !variables.entity_2; ]]]"
+                styles:
+                  card:
+                    - display: "none"
+            entity: "[[[ return variables?.entity_2?.entity_id; ]]]"
+            icon: "[[[ return variables?.entity_2?.icon; ]]]"
+
+        i3:
+          card:
+            type: "custom:button-card"
+            template: >
+              [[[
+                let templates = [ 'widget_icon_room_8' ];
+                if (variables?.entity_3?.templates?.length) {
+                  templates.push(...variables.entity_3.templates);
+                }
+                return templates;
+              ]]]
+            variables: "[[[ return variables?.entity_3; ]]]"
+            state:
+              - operator: "template"
+                value: "[[[ return !variables.entity_3; ]]]"
+                styles:
+                  card:
+                    - display: "none"
+            entity: "[[[ return variables?.entity_3?.entity_id; ]]]"
+            icon: "[[[ return variables?.entity_3?.icon; ]]]"
+
+        i4:
+          card:
+            type: "custom:button-card"
+            template: >
+              [[[
+                let templates = [ 'widget_icon_room_8' ];
+                if (variables?.entity_4?.templates?.length) {
+                  templates.push(...variables.entity_4.templates);
+                }
+                return templates;
+              ]]]
+            variables: "[[[ return variables?.entity_4; ]]]"
+            state:
+              - operator: "template"
+                value: "[[[ return !variables.entity_4; ]]]"
+                styles:
+                  card:
+                    - display: "none"
+            entity: "[[[ return variables?.entity_4?.entity_id; ]]]"
+            icon: "[[[ return variables?.entity_4?.icon; ]]]"
+
+        i5:
+          card:
+            type: "custom:button-card"
+            template: >
+              [[[
+                let templates = [ 'widget_icon_room_8' ];
+                if (variables?.entity_5?.templates?.length) {
+                  templates.push(...variables.entity_5.templates);
+                }
+                return templates;
+              ]]]
+            variables: "[[[ return variables?.entity_5; ]]]"
+            state:
+              - operator: "template"
+                value: "[[[ return !variables.entity_5; ]]]"
+                styles:
+                  card:
+                    - display: "none"
+            entity: "[[[ return variables?.entity_5?.entity_id; ]]]"
+            icon: "[[[ return variables?.entity_5?.icon; ]]]"
+
+        i6:
+          card:
+            type: "custom:button-card"
+            template: >
+              [[[
+                let templates = [ 'widget_icon_room_8' ];
+                if (variables?.entity_6?.templates?.length) {
+                  templates.push(...variables.entity_6.templates);
+                }
+                return templates;
+              ]]]
+            variables: "[[[ return variables?.entity_6; ]]]"
+            state:
+              - operator: "template"
+                value: "[[[ return !variables.entity_6; ]]]"
+                styles:
+                  card:
+                    - display: "none"
+            entity: "[[[ return variables?.entity_6?.entity_id; ]]]"
+            icon: "[[[ return variables?.entity_6?.icon; ]]]"
+
+        i7:
+          card:
+            type: "custom:button-card"
+            template: >
+              [[[
+                let templates = [ 'widget_icon_room_8' ];
+                if (variables?.entity_7?.templates?.length) {
+                  templates.push(...variables.entity_7.templates);
+                }
+                return templates;
+              ]]]
+            variables: "[[[ return variables?.entity_7; ]]]"
+            state:
+              - operator: "template"
+                value: "[[[ return !variables.entity_7; ]]]"
+                styles:
+                  card:
+                    - display: "none"
+            entity: "[[[ return variables?.entity_7?.entity_id; ]]]"
+            icon: "[[[ return variables?.entity_7?.icon; ]]]"
+
+        i8:
+          card:
+            type: "custom:button-card"
+            template: >
+              [[[
+                let templates = [ 'widget_icon_room_8' ];
+                if (variables?.entity_8?.templates?.length) {
+                  templates.push(...variables.entity_8.templates);
+                }
+                return templates;
+              ]]]
+            variables: "[[[ return variables?.entity_8; ]]]"
+            state:
+              - operator: "template"
+                value: "[[[ return !variables.entity_8; ]]]"
+                styles:
+                  card:
+                    - display: "none"
+            entity: "[[[ return variables?.entity_8?.entity_id; ]]]"
+            icon: "[[[ return variables?.entity_8?.icon; ]]]"
+
+    widget_icon_room_8:
+      variables:
+        tap_action:
+          action: "toggle"
+        double_tap_action:
+          action: "more-info"
+        hold_action:
+          action: "none"
+      tap_action:
+        haptic: "medium"
+        action: "[[[ return variables?.tap_action?.action ? variables.tap_action.action : 'none'; ]]]"
+        entity: "[[[ return variables.tap_action.entity; ]]]"
+        navigation_path: "[[[ return variables.tap_action.navigation_path; ]]]"
+        url_path: "[[[ return variables.tap_action.url_path; ]]]"
+        service: "[[[ return variables.tap_action.service; ]]]"
+        service_data: "[[[ return variables.tap_action.service_data; ]]]"
+      double_tap_action:
+        haptic: "heavy"
+        action: "[[[ return variables?.double_tap_action?.action ? variables.double_tap_action.action : 'more-info'; ]]]"
+        entity: "[[[ return variables.double_tap_action.entity; ]]]"
+        navigation_path: "[[[ return variables.double_tap_action.navigation_path; ]]]"
+        url_path: "[[[ return variables.double_tap_action.url_path; ]]]"
+        service: "[[[ return variables.double_tap_action.service; ]]]"
+        service_data: "[[[ return variables.double_tap_action.service_data; ]]]"
+      hold_action:
+        haptic: "success"
+        action: "[[[ return variables?.hold_action?.action ? variables.hold_action.action : 'none'; ]]]"
+        entity: "[[[ return variables.hold_action.entity; ]]]"
+        navigation_path: "[[[ return variables.hold_action.navigation_path; ]]]"
+        url_path: "[[[ return variables.hold_action.url_path; ]]]"
+        service: "[[[ return variables.hold_action.service; ]]]"
+        service_data: "[[[ return variables.hold_action.service_data; ]]]"
+      size: "15px"
+      color: "var(--google-grey)"
+      show_icon: true
+      show_name: false
+      styles:
+        icon:
+          - width: "50%"
+          - height: "50%"
+          - line-height: "0"
+          - color: "rgba(var(--color-theme),0.2)"
+        img_cell:
+          - border-radius: "40%"
+          - background-color: "rgba(var(--color-theme),0.05)"
+        grid:
+          - grid-template-areas: "'i'"
+        card:
+          - height: "100%"
+          - box-shadow: "none"
+          - padding: "0px"
+          - border-radius: "40%"
+          - transform: "translateZ(0)"
