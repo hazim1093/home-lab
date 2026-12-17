@@ -17,6 +17,8 @@ spec:
   providerRef:
     name: slack-provider
   eventSeverity: info
+  exclusionList:
+  - "^Dependencies do not meet ready condition"
   eventSources:
   - kind: GitRepository
     name: '*'
