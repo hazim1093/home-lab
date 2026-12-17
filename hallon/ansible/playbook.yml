@@ -4,7 +4,10 @@
   become: true
   vars:
     # SOPS-encrypted in git; the age key lives only on the Pi
-    z2m_network_key: "{{ (lookup('pipe', 'SOPS_AGE_KEY_FILE=/etc/hallon/age.key sops -d ' ~ playbook_dir ~ '/secrets.sops.yml') | from_yaml).z2m_network_key }}"
+    hallon_secrets: "{{ lookup('pipe', 'SOPS_AGE_KEY_FILE=/etc/hallon/age.key sops -d ' ~ playbook_dir ~ '/secrets.sops.yml') | from_yaml }}"
+    z2m_network_key: "{{ hallon_secrets.z2m_network_key }}"
+    zigbee_device: "{{ hallon_secrets.zigbee_device }}"
+    thread_device: "{{ hallon_secrets.thread_device }}"
   tasks:
     - name: Update apt cache
       apt:
@@ -71,6 +74,50 @@
         owner: "{{ ansible_user }}"
         group: "{{ ansible_user }}"
         mode: '0755'
+
+    - name: Create OTBR data directory
+      file:
+        path: /opt/zigbee2mqtt/otbr
+        state: directory
+        mode: '0755'
+
+    # matter-server runs as uid 1000
+    - name: Create Matter server data directory
+      file:
+        path: /opt/zigbee2mqtt/matter
+        state: directory
+        owner: '1000'
+        group: '1000'
+        mode: '0755'
+
+    # accept_ra=2 keeps the IPv6 default route once forwarding is on
+    - name: Set IPv6 sysctls for the Thread border router
+      sysctl:
+        name: "{{ item.name }}"
+        value: "{{ item.value }}"
+        sysctl_file: /etc/sysctl.d/90-otbr.conf
+        sysctl_set: true
+        reload: true
+      loop:
+        - { name: net.ipv6.conf.all.forwarding, value: '1' }
+        - { name: net.ipv6.conf.eth0.accept_ra, value: '2' }
+        - { name: net.ipv6.conf.eth0.accept_ra_rt_info_max_plen, value: '64' }
+
+    # Host-network containers bypass Docker's chains. Not persisted: the pull re-applies after boot.
+    - name: Restrict the OTBR REST port to the k3s node
+      iptables:
+        chain: INPUT
+        protocol: tcp
+        destination_port: '8081'
+        source: "{{ item.source | default(omit) }}"
+        jump: "{{ item.jump }}"
+        ip_version: "{{ item.ip }}"
+        action: insert
+        rule_num: "{{ item.num }}"
+      loop:
+        - { ip: ipv4, num: '1', source: "{{ k3s_node_ip }}", jump: ACCEPT }
+        - { ip: ipv4, num: '2', jump: DROP }
+        - { ip: ipv6, num: '1', jump: DROP }
 
     # Rendered to a staging path on purpose: z2m rewrites data/configuration.yaml
     # itself at runtime, so comparing the template against that file reported a

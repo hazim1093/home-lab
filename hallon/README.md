@@ -19,8 +19,21 @@ The Z2M network key is `ansible/secrets.sops.yml` (SOPS, edit with `sops`). Neve
 ## Key Info
 
 - **MQTT Broker**: `mqtt.lab` (192.168.0.202, runs in k3s)
-- **ConBee Device**: `/dev/ttyACM0`
+- **Radios**: ConBee (`zigbee_device`) and the Thread dongle (`thread_device`) are `/dev/serial/by-id/...` paths in `ansible/secrets.sops.yml`, so they can't swap places when `/dev/ttyACM*` renumbers
 - **Z2M version**: `zigbee2mqtt_version` in `ansible/group_vars/raspberry_pi.yml` (files live in `/opt/zigbee2mqtt`)
+
+## Thread + Matter
+
+Two more services in the same compose project, both on the host network:
+
+| Service | Ports | Notes |
+|---|---|---|
+| `otbr` (OpenThread Border Router) | REST `:8081`, web UI `:8082` | REST is firewalled to `k3s_node_ip` (`hallon-firewall.service`); the UI is open on the LAN |
+| `matter-server` | `:5580` (WebSocket `/ws` and web UI) | Open on the LAN, no auth: the UI shares the port with the WebSocket HA uses |
+
+`/opt/zigbee2mqtt/otbr` holds the Thread dataset and `/opt/zigbee2mqtt/matter` the Matter fabric credentials. Both are generated at runtime and not backed up yet. A swapped dongle or rebuilt Pi means re-pairing.
+
+Home Assistant is set up by hand in its UI, nothing in git: add the *OpenThread Border Router* integration at `http://<pi-ip>:8081` and the *Matter* integration at `ws://<pi-ip>:5580/ws`.
 
 ## Metrics
 

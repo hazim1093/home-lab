@@ -4,7 +4,10 @@ mosquitto_port: 1883
 
 # Zigbee2MQTT configuration
 zigbee2mqtt_version: 2.14.3
-zigbee_device: /dev/ttyACM0  # ConBee USB device
+# zigbee_device and thread_device (/dev/serial/by-id paths) are in secrets.sops.yml
+otbr_version: sha-84213ac  # image has no release tags
+matter_server_version: 1.6.2
+k3s_node_ip: 192.168.0.100  # HA's node, the only host allowed to reach OTBR REST
 
 # Prometheus host metrics for the cluster's Grafana Alloy (scrapes this Pi on :9100)
 node_exporter_version: 1.13.1
