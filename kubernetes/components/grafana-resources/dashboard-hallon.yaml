@@ -1,6 +1,4 @@
-# Raspberry Pi (hallon): host CPU/memory/disk/temperature plus Docker container state.
-# Metrics come from the Pi's node_exporter (job pi-node-exporter); docker_container_* are
-# written by hallon/metrics/docker-containers.py via the textfile collector.
+# Raspberry Pi (hallon) host and Docker container health.
 apiVersion: grafana.integreatly.org/v1beta1
 kind: GrafanaDashboard
 metadata:
