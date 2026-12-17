@@ -111,6 +111,12 @@
       args:
         removes: /etc/modprobe.d/dietpi-disable_bluetooth.conf
 
+    # DietPi enables hciuart but only boot starts it; this attaches hci0 on the first run
+    - name: Attach the Bluetooth adapter
+      systemd:
+        name: hciuart
+        state: started
+
     # Host-network containers bypass Docker's chains. Not persisted: the pull re-applies after boot.
     - name: Restrict the OTBR REST port to the k3s node
       iptables:
