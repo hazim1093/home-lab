@@ -45,8 +45,12 @@ services:
     network_mode: host
     volumes:
       - ./matter:/data
+      - /run/dbus:/run/dbus:ro
     environment:
       - TZ={{ timezone }}
+      # BLE commissioning via the Pi's own adapter (hci0), through BlueZ on D-Bus
+      - BLUETOOTH_ADAPTER=0
+      - NOBLE_BINDINGS=dbus
 
   # Host metrics for the cluster's Grafana Alloy, which scrapes <pi-ip>:9100
   # (job "pi-node-exporter", instance "hallon").
