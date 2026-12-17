@@ -105,6 +105,12 @@
       command: sysctl -p /etc/sysctl.d/90-otbr.conf
       when: otbr_sysctl.changed
 
+    # DietPi blacklists onboard Bluetooth by default; its tool installs bluez and removes the blacklist
+    - name: Enable onboard Bluetooth
+      command: /boot/dietpi/func/dietpi-set_hardware bluetooth enable
+      args:
+        removes: /etc/modprobe.d/dietpi-disable_bluetooth.conf
+
     # Host-network containers bypass Docker's chains. Not persisted: the pull re-applies after boot.
     - name: Restrict the OTBR REST port to the k3s node
       iptables:
