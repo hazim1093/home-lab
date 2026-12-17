@@ -1,4 +1,6 @@
-# Nightly: restic pushes the hermes-data PVC (/opt/data) to Cloudflare R2.
+# Nightly: restic pushes the irreplaceable parts of hermes-data (/opt/data) to Cloudflare R2.
+# Live SQLite DBs are snapshotted with the sqlite3 backup API (same as `hermes backup`)
+# into /staging first, so restic never reads a torn DB. Use bare $VAR, not ${VAR} (Flux substitution).
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -16,6 +18,49 @@ spec:
       template:
         spec:
           restartPolicy: Never
+          securityContext:
+            runAsUser: 10000
+            runAsGroup: 10000
+          initContainers:
+          - name: stage-dbs
+            image: docker.io/nousresearch/hermes-agent
+            imagePullPolicy: IfNotPresent
+            command: ["/opt/hermes/.venv/bin/python3", "-c"]
+            args:
+            - |
+              import os, sqlite3
+              src, dst = "/opt/data", "/staging"
+              # junk/reproducible dirs; DBs in here are not worth snapshotting
+              skip = {os.path.join(src, d) for d in (
+                  "state-snapshots", "backups", ".curator_backups", "telemetry",
+                  "home", "home-lab", "hermes-skill", "skills", ".local", ".cache",
+                  "cache", "bin", "lsp", "tools", "installs", "logs")}
+              n = 0
+              for root, dirs, files in os.walk(src):
+                  dirs[:] = [d for d in dirs if os.path.join(root, d) not in skip]
+                  for f in files:
+                      if not f.endswith(".db"):
+                          continue
+                      out = os.path.join(dst, os.path.relpath(os.path.join(root, f), src))
+                      os.makedirs(os.path.dirname(out), exist_ok=True)
+                      s, d = sqlite3.connect(os.path.join(root, f)), sqlite3.connect(out)
+                      with d:
+                          s.backup(d)
+                      s.close(); d.close()
+                      n += 1
+              assert n, "no databases staged"
+              print("staged", n, "databases")
+            volumeMounts:
+            - name: data
+              mountPath: /opt/data
+            - name: staging
+              mountPath: /staging
+            resources:
+              requests:
+                cpu: 50m
+                memory: 128Mi
+              limits:
+                memory: 512Mi
           containers:
           - name: restic
             image: restic/restic:0.19.1
@@ -29,14 +74,55 @@ spec:
             - name: data
               mountPath: /opt/data
               readOnly: true
+            - name: staging
+              mountPath: /staging
+              readOnly: true
             - name: restic-cache
               mountPath: /cache
             command: ["sh", "-c"]
             args:
             - |
               set -eu
+              cat >/tmp/excludes <<'EOF'
+              /opt/data/.local
+              /opt/data/bin
+              /opt/data/lsp
+              /opt/data/tools
+              /opt/data/installs
+              /opt/data/models
+              /opt/data/runtimes
+              /opt/data/node
+              /opt/data/cache
+              /opt/data/.cache
+              /opt/data/home
+              /opt/data/home-lab
+              /opt/data/hermes-skill
+              /opt/data/skills
+              /opt/data/logs
+              /opt/data/telemetry
+              /opt/data/backups
+              /opt/data/state-snapshots
+              /opt/data/.curator_backups
+              /opt/data/audio_cache
+              /opt/data/image_cache
+              /opt/data/pastes
+              /opt/data/sandboxes
+              /opt/data/workspace
+              /opt/data/desktop
+              /opt/data/plans
+              /opt/data/hermes-agent
+              /opt/data/*.db
+              /opt/data/**/*.db
+              *.lock
+              *.pid
+              *.sock
+              *.db-wal
+              *.db-shm
+              models_dev_cache*.json
+              provider_models_cache.json
+              EOF
               restic snapshots >/dev/null 2>&1 || restic init
-              restic backup /opt/data --host hermes --tag hermes
+              restic backup /opt/data /staging --exclude-file /tmp/excludes --host hermes --tag hermes
               restic forget --host hermes --tag hermes \
                 --keep-daily 7 --keep-weekly 4 --keep-monthly 12 --prune
               if [ "$(date +%u)" = "7" ]; then
@@ -52,5 +138,7 @@ spec:
           - name: data
             persistentVolumeClaim:
               claimName: hermes-data
+          - name: staging
+            emptyDir: {}
           - name: restic-cache
             emptyDir: {}
