@@ -8,11 +8,14 @@
     group: "{{ ansible_user }}"
     mode: '0755'
 
-- name: Deploy Docker container metrics collector
+- name: Deploy metrics collectors
   copy:
-    src: ../metrics/docker-containers.py
-    dest: /usr/local/bin/docker-containers.py
+    src: "../metrics/{{ item }}"
+    dest: "/usr/local/bin/{{ item }}"
     mode: '0755'
+  loop:
+    - docker-containers.py
+    - pi-power.py
 
 # Docker's restart count is only in the daemon API, and no exporter exposes it as
 # a metric, so it is written to node_exporter's textfile collector every minute.
@@ -43,10 +46,32 @@
 
         [Install]
         WantedBy=timers.target
+    - name: pi-power.service
+      content: |
+        [Unit]
+        Description=Write Pi voltage and throttle state for node_exporter
 
-- name: Enable container metrics timer
+        [Service]
+        Type=oneshot
+        ExecStart=/usr/local/bin/pi-power.py
+    - name: pi-power.timer
+      content: |
+        [Unit]
+        Description=Refresh Pi voltage and throttle metrics every minute
+
+        [Timer]
+        OnBootSec=1min
+        OnUnitInactiveSec=1min
+
+        [Install]
+        WantedBy=timers.target
+
+- name: Enable metrics timers
   systemd:
-    name: docker-containers.timer
+    name: "{{ item }}"
     enabled: true
     state: started
     daemon_reload: true
+  loop:
+    - docker-containers.timer
+    - pi-power.timer
