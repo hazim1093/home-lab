@@ -1,6 +1,7 @@
 # Nightly: restic pushes the irreplaceable parts of hermes-data (/opt/data) to Cloudflare R2.
-# Live SQLite DBs are snapshotted with the sqlite3 backup API (same as `hermes backup`)
-# into /staging first, so restic never reads a torn DB. Use bare $VAR, not ${VAR} (Flux substitution).
+# Live SQLite DBs are snapshotted with the sqlite3 backup API (same as `hermes backup` uses
+# internally) into /staging first, so restic never reads a torn DB.
+# Skills are included (not git-backed locally). Use bare $VAR, not ${VAR} (Flux substitution).
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -30,10 +31,11 @@ spec:
             - |
               import os, sqlite3
               src, dst = "/opt/data", "/staging"
-              # junk/reproducible dirs; DBs in here are not worth snapshotting
+              # Regenerable / git-cloned dirs; DBs in these are not worth snapshotting.
+              # Mirrors hermes_cli/backup.py _EXCLUDED_DIRS adapted for this deployment.
               skip = {os.path.join(src, d) for d in (
                   "state-snapshots", "backups", ".curator_backups", "telemetry",
-                  "home", "home-lab", "hermes-skill", "skills", ".local", ".cache",
+                  "home", "home-lab", "hermes-skill", ".local", ".cache",
                   "cache", "bin", "lsp", "tools", "installs", "logs")}
               n = 0
               for root, dirs, files in os.walk(src):
@@ -89,15 +91,11 @@ spec:
               /opt/data/lsp
               /opt/data/tools
               /opt/data/installs
-              /opt/data/models
-              /opt/data/runtimes
-              /opt/data/node
               /opt/data/cache
               /opt/data/.cache
               /opt/data/home
               /opt/data/home-lab
               /opt/data/hermes-skill
-              /opt/data/skills
               /opt/data/logs
               /opt/data/telemetry
               /opt/data/backups
@@ -110,7 +108,6 @@ spec:
               /opt/data/workspace
               /opt/data/desktop
               /opt/data/plans
-              /opt/data/hermes-agent
               /opt/data/*.db
               /opt/data/**/*.db
               *.lock
