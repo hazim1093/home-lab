@@ -92,16 +92,18 @@
 
     # accept_ra=2 keeps the IPv6 default route once forwarding is on
     - name: Set IPv6 sysctls for the Thread border router
-      sysctl:
-        name: "{{ item.name }}"
-        value: "{{ item.value }}"
-        sysctl_file: /etc/sysctl.d/90-otbr.conf
-        sysctl_set: true
-        reload: true
-      loop:
-        - { name: net.ipv6.conf.all.forwarding, value: '1' }
-        - { name: net.ipv6.conf.eth0.accept_ra, value: '2' }
-        - { name: net.ipv6.conf.eth0.accept_ra_rt_info_max_plen, value: '64' }
+      register: otbr_sysctl
+      copy:
+        dest: /etc/sysctl.d/90-otbr.conf
+        mode: '0644'
+        content: |
+          net.ipv6.conf.all.forwarding = 1
+          net.ipv6.conf.eth0.accept_ra = 2
+          net.ipv6.conf.eth0.accept_ra_rt_info_max_plen = 64
+
+    - name: Apply the sysctls
+      command: sysctl -p /etc/sysctl.d/90-otbr.conf
+      when: otbr_sysctl.changed
 
     # Host-network containers bypass Docker's chains. Not persisted: the pull re-applies after boot.
     - name: Restrict the OTBR REST port to the k3s node
