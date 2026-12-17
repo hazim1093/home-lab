@@ -1,0 +1,62 @@
+# One-time, from your laptop: makes the Pi pull and apply playbook.yml by itself.
+#   ansible-playbook -i inventory.yml bootstrap.yml
+- name: Bootstrap GitOps pull on the Pi
+  hosts: raspberry_pi
+  become: true
+  tasks:
+    - name: Install ansible-core, git and age
+      apt:
+        name: [ansible-core, git, age]
+        update_cache: true
+        state: present
+
+    - name: Install sops
+      get_url:
+        url: "https://github.com/getsops/sops/releases/download/{{ sops_version }}/sops-{{ sops_version }}.linux.arm64"
+        checksum: "sha256:https://github.com/getsops/sops/releases/download/{{ sops_version }}/sops-{{ sops_version }}.checksums.txt"
+        dest: /usr/local/bin/sops
+        mode: '0755'
+
+    - name: Create age key (stays on the Pi, never in git)
+      shell: umask 077 && mkdir -p /etc/hallon && age-keygen -o /etc/hallon/age.key
+      args:
+        creates: /etc/hallon/age.key
+
+    - name: Read age public key
+      command: age-keygen -y /etc/hallon/age.key
+      register: age_pub
+      changed_when: false
+
+    - name: Install pull service and timer
+      copy:
+        dest: "/etc/systemd/system/{{ item.name }}"
+        content: "{{ item.content }}"
+        mode: '0644'
+      loop:
+        - name: hallon-pull.service
+          content: |
+            [Unit]
+            Wants=network-online.target
+            After=network-online.target docker.service
+            [Service]
+            Type=oneshot
+            Environment=HOME=/root
+            ExecStart=/usr/bin/ansible-pull -U {{ pull_repo_url }} -C {{ pull_branch }} -d /opt/home-lab -i hallon/ansible/inventory-pull.yml hallon/ansible/playbook.yml
+        - name: hallon-pull.timer
+          content: |
+            [Timer]
+            OnBootSec=2min
+            OnUnitInactiveSec={{ pull_interval }}
+            [Install]
+            WantedBy=timers.target
+
+    - name: Enable pull timer
+      systemd:
+        name: hallon-pull.timer
+        enabled: true
+        state: started
+        daemon_reload: true
+
+    - name: Add this key to .sops.yaml (hallon rule), then encrypt secrets.sops.yml
+      debug:
+        msg: "Pi age public key: {{ age_pub.stdout }}"

@@ -27,7 +27,7 @@ spec:
           "id": 1,
           "type": "timeseries",
           "title": "Temperatures",
-          "description": "node_hwmon_temp_celsius joined with node_hwmon_chip_names (k10temp = CPU package, amdgpu = iGPU, hp = vendor WMI) plus ACPI thermal zones. Fan RPM is absent on purpose: this board exposes no fan channel in hwmon, so there is nothing to chart until hp_wmi_sensors or nct6775 is loaded on the host.",
+          "description": "node_hwmon_temp_celsius joined with node_hwmon_chip_names (k10temp = CPU package, amdgpu = iGPU, hp = vendor WMI) plus ACPI thermal zones. Fan RPM comes from hp_wmi_sensors (panel below). It only exists while that driver is loaded on the host, so a hole in the series means the module was not loaded at boot rather than a stopped fan.",
           "gridPos": { "h": 9, "w": 24, "x": 0, "y": 0 },
           "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
           "targets": [
@@ -130,6 +130,31 @@ spec:
             "overrides": []
           },
           "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi", "sort": "desc" } }
+        },
+        {
+          "id": 4,
+          "type": "timeseries",
+          "title": "Fan speed",
+          "description": "node_hwmon_fan_rpm from the hp_wmi_sensors hwmon device - the only fan channel this board exposes.",
+          "gridPos": { "h": 7, "w": 24, "x": 0, "y": 17 },
+          "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
+              "expr": "node_hwmon_fan_rpm * on(chip) group_left(chip_name) node_hwmon_chip_names",
+              "legendFormat": "{{chip_name}} {{sensor}}"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "rotrpm",
+              "min": 0,
+              "custom": { "drawStyle": "line", "lineWidth": 2, "fillOpacity": 8, "showPoints": "never" }
+            },
+            "overrides": []
+          },
+          "options": { "legend": { "displayMode": "table", "placement": "right", "calcs": ["last", "max", "min"] }, "tooltip": { "mode": "multi", "sort": "desc" } }
         }
       ]
     }

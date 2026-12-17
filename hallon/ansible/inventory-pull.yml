@@ -1,0 +1,9 @@
+# Used by ansible-pull on the Pi itself (see hallon-pull.service).
+all:
+  children:
+    raspberry_pi:
+      hosts:
+        localhost:
+          ansible_connection: local
+          ansible_user: root
+          ansible_python_interpreter: /usr/bin/python3

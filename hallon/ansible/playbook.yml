@@ -1,22 +1,10 @@
 ---
-- name: Bootstrap Python on Raspberry Pi
-  hosts: raspberry_pi
-  gather_facts: false
-  become: true
-  tasks:
-    - name: Check if Python3 is installed
-      raw: which python3
-      register: python_check
-      ignore_errors: true
-      changed_when: false
-
-    - name: Install Python3 if not present
-      raw: apt-get update && apt-get install -y python3 python3-apt
-      when: python_check.rc != 0
-
 - name: Setup Raspberry Pi for Zigbee2MQTT
   hosts: raspberry_pi
   become: true
+  vars:
+    # SOPS-encrypted in git; the age key lives only on the Pi
+    z2m_network_key: "{{ (lookup('pipe', 'SOPS_AGE_KEY_FILE=/etc/hallon/age.key sops -d ' ~ playbook_dir ~ '/secrets.sops.yml') | from_yaml).z2m_network_key }}"
   tasks:
     - name: Update apt cache
       apt:
@@ -48,12 +36,25 @@
         enabled: true
         state: started
 
+    # timedatectl needs dbus, which DietPi lacks
     - name: Set timezone
-      community.general.timezone:
-        name: "{{ timezone }}"
+      file:
+        src: "/usr/share/zoneinfo/{{ timezone }}"
+        dest: /etc/localtime
+        state: link
+        force: true
+
+    - name: Set /etc/timezone
+      copy:
+        content: "{{ timezone }}\n"
+        dest: /etc/timezone
+        mode: '0644'
 
     - name: Configure LED control
       include_tasks: tasks/led_control.yml
+
+    - name: Configure host and container metrics
+      include_tasks: tasks/metrics.yml
 
     - name: Create zigbee2mqtt directory
       file:
@@ -71,13 +72,27 @@
         group: "{{ ansible_user }}"
         mode: '0755'
 
-    - name: Deploy zigbee2mqtt configuration
+    # Rendered to a staging path on purpose: z2m rewrites data/configuration.yaml
+    # itself at runtime, so comparing the template against that file reported a
+    # change on every pull and restarted the container every time.
+    - name: Render zigbee2mqtt configuration
+      register: z2m_config
       template:
         src: ../zigbee2mqtt/configuration.yaml
+        dest: /opt/zigbee2mqtt/configuration.rendered.yaml
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+        mode: '0644'
+
+    - name: Apply zigbee2mqtt configuration when the git version changed
+      copy:
+        remote_src: true
+        src: /opt/zigbee2mqtt/configuration.rendered.yaml
         dest: /opt/zigbee2mqtt/data/configuration.yaml
         owner: "{{ ansible_user }}"
         group: "{{ ansible_user }}"
         mode: '0644'
+      when: z2m_config.changed
 
     - name: Deploy docker-compose file
       template:
@@ -88,10 +103,17 @@
         mode: '0644'
 
     - name: Start zigbee2mqtt with docker-compose
-      community.docker.docker_compose_v2:
-        project_src: /opt/zigbee2mqtt
-        state: present
-        pull: always
+      command: docker compose up -d --remove-orphans
+      args:
+        chdir: /opt/zigbee2mqtt
+      register: compose_up
+      changed_when: "'Started' in compose_up.stderr or 'Recreated' in compose_up.stderr or 'Created' in compose_up.stderr"
+
+    - name: Restart zigbee2mqtt when its configuration changed
+      command: docker compose restart
+      args:
+        chdir: /opt/zigbee2mqtt
+      when: z2m_config.changed
 
     - name: Enable docker-compose service on boot
       copy:

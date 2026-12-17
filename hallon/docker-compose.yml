@@ -13,3 +13,21 @@ services:
     ports:
       # Frontend port
       - "8080:8080"
+
+  # Host metrics for the cluster's Grafana Alloy, which scrapes <pi-ip>:9100
+  # (job "pi-node-exporter", instance "hallon").
+  node-exporter:
+    container_name: node-exporter
+    image: prom/node-exporter:v{{ node_exporter_version }}
+    restart: unless-stopped
+    # Host network so Alloy reaches :9100 directly, with no docker-proxy hop
+    network_mode: host
+    command:
+      - --path.rootfs=/host
+      # Publishes the docker_container_* series written by docker-containers.py
+      - --collector.textfile.directory=/var/lib/node_exporter/textfile_collector
+    volumes:
+      - /:/host:ro,rslave
+      - /var/lib/node_exporter/textfile_collector:/var/lib/node_exporter/textfile_collector:ro
+    environment:
+      - TZ={{ timezone }}

@@ -14,6 +14,13 @@ creation_rules:
   age:
   - age1s84t0ws8cpp8ujf8mny373gg63g9d52fezrdwe24jdfe4d309pwqvawpcu
 
+# Pi (hallon) secrets: primary key + the Pi's own age key (printed by hallon/ansible/bootstrap.yml).
+# First matching rule wins, so this stays above the catch-all.
+- path_regex: hallon/ansible/secrets\.sops\.yml$
+  age:
+  - age1s84t0ws8cpp8ujf8mny373gg63g9d52fezrdwe24jdfe4d309pwqvawpcu
+  - age1u0jwlex57pduxjwwc88ct5tp95393dd36aruj0d6zwau50ezuanqapchht
+
 # Encrypt all YAML files containing Kubernetes Secrets
 - encrypted_regex: ^(data|stringData)$
   age:

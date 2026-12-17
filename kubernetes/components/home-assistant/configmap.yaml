@@ -16,8 +16,8 @@ data:
     script: !include scripts.yaml
     scene: !include scenes.yaml
 
-    # Theme packs: mushroom comes from the init container, Fluvy and Hemma
-    # write their own files into themes/ as they register
+    # Theme packs: mushroom comes from the init container, Fluvy
+    # writes its own files into themes/ as it registers
     frontend:
       themes: !include_dir_merge_named themes
 

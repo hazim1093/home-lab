@@ -2,7 +2,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: hermes-tools-install-1
+  name: hermes-tools-install-2
   namespace: hermes
 spec:
   backoffLimit: 5
