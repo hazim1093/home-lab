@@ -270,3 +270,46 @@ spec:
             params:
             - 0
         refId: C
+  - uid: hallon-under-voltage
+    title: Hallon under-voltage
+    condition: C
+    for: 5m
+    noDataState: OK
+    execErrState: Error
+    notificationSettings:
+      receiver: slack
+    labels:
+      severity: warning
+    annotations:
+      summary: "Hallon is reporting under-voltage"
+      description: "Weak power supply or cable; causes crashes and SD-card corruption. Check: ssh hallon vcgencmd get_throttled"
+    data:
+    - refId: A
+      datasourceUid: grafanacloud-prom
+      relativeTimeRange:
+        from: 600
+        to: 0
+      model:
+        editorMode: code
+        expr: 'max(rpi_throttle_flag{instance="hallon",flag="under_voltage",when="now"}) > bool 0'
+        instant: true
+        queryType: instant
+        refId: A
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        type: reduce
+        expression: A
+        reducer: last
+        refId: B
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0
+        refId: C
