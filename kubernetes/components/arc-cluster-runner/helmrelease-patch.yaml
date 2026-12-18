@@ -1,0 +1,12 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: arc-cluster-runner
+  namespace: arc-system
+spec:
+  values:
+    # Personal accounts don't support account-level runners (only orgs do), so this is scoped to one repo.
+    githubConfigUrl: "https://github.com/hazim1093/screener-rag"
+    githubConfigSecret: arc-cluster-runner-secret
+    runnerScaleSetName: arc-cluster-runner
+    maxRunners: 1
