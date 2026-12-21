@@ -3,7 +3,7 @@ mosquitto_host: mqtt.lab  # DNS entry configured in PiHole (192.168.0.202)
 mosquitto_port: 1883
 
 # Zigbee2MQTT configuration
-zigbee2mqtt_version: 2.14.3
+zigbee2mqtt_version: 2.14.4
 # zigbee_device and thread_device (/dev/serial/by-id paths) are in secrets.sops.yml
 otbr_version: sha-84213ac  # image has no release tags
 matter_server_version: 1.6.2
