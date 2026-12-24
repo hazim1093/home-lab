@@ -1,0 +1,32 @@
+# Weekly integrity check of the Hermes off-cluster backup.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: hermes-backup-verify
+  namespace: hermes
+spec:
+  schedule: "0 6 * * 0"
+  timeZone: Europe/Stockholm
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: restic
+              image: restic/restic:0.19.1
+              args: ["check", "--read-data-subset=5%"]
+              envFrom:
+                - secretRef:
+                    name: hermes-backup-restic
+              env:
+                - name: RESTIC_CACHE_DIR
+                  value: /cache
+              volumeMounts:
+                - name: restic-cache
+                  mountPath: /cache
+          volumes:
+            - name: restic-cache
+              emptyDir: {}
