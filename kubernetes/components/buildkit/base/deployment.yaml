@@ -7,10 +7,12 @@ spec:
   strategy:
     type: Recreate
   selector:
-    matchLabels: {app: buildkitd}
+    matchLabels:
+      app: buildkitd
   template:
     metadata:
-      labels: {app: buildkitd}
+      labels:
+        app: buildkitd
     spec:
       serviceAccountName: buildkitd
       containers:
@@ -24,26 +26,43 @@ spec:
         ports:
         - containerPort: 1234
         readinessProbe:
-          exec: {command: [buildctl, debug, workers]}
+          exec:
+            command:
+            - buildctl
+            - debug
+            - workers
           initialDelaySeconds: 5
           periodSeconds: 30
         livenessProbe:
-          exec: {command: [buildctl, debug, workers]}
+          exec:
+            command:
+            - buildctl
+            - debug
+            - workers
           initialDelaySeconds: 10
           periodSeconds: 30
         resources:
-          requests: {cpu: 200m, memory: 512Mi}
-          limits: {memory: 6Gi}
+          requests:
+            cpu: 200m
+            memory: 512Mi
+          limits:
+            memory: 6Gi
         securityContext:
           runAsUser: 1000
           runAsGroup: 1000
-          seccompProfile: {type: Unconfined}
+          seccompProfile:
+            type: Unconfined
         volumeMounts:
-        - {name: state, mountPath: /home/user/.local/share/buildkit}
-        - {name: config, mountPath: /etc/buildkit/buildkitd.toml, subPath: buildkitd.toml}
+        - name: state
+          mountPath: /home/user/.local/share/buildkit
+        - name: config
+          mountPath: /etc/buildkit/buildkitd.toml
+          subPath: buildkitd.toml
       volumes:
       # Layer cache only; lost on restart.
       - name: state
-        emptyDir: {sizeLimit: 30Gi}
+        emptyDir:
+          sizeLimit: 30Gi
       - name: config
-        configMap: {name: buildkitd}
+        configMap:
+          name: buildkitd

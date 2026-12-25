@@ -3,7 +3,8 @@ kind: Service
 metadata:
   name: buildkitd
 spec:
-  selector: {app: buildkitd}
+  selector:
+    app: buildkitd
   ports:
   - port: 1234
     targetPort: 1234

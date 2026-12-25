@@ -5,11 +5,14 @@ metadata:
   name: buildkitd
 spec:
   podSelector:
-    matchLabels: {app: buildkitd}
-  policyTypes: [Ingress]
+    matchLabels:
+      app: buildkitd
+  policyTypes:
+  - Ingress
   ingress:
   - from:
     - namespaceSelector:
-        matchLabels: {kubernetes.io/metadata.name: arc-system}
+        matchLabels:
+          kubernetes.io/metadata.name: arc-system
     ports:
     - port: 1234
