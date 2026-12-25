@@ -7,6 +7,8 @@ set -euo pipefail
 : "${K8S_CONTEXT:=$(kubectl config current-context 2>/dev/null || true)}"
 : "${K8S_NAMESPACE:=orca}"
 : "${K8S_SECRET_PREFIX:=orca}"
+: "${K8S_MAX_PODS:=10}"
+: "${K8S_MAX_STORAGE:=100Gi}"
 ROOT=/data/repo
 git_secret="${K8S_SECRET_PREFIX}-git"
 claude_secret="${K8S_SECRET_PREFIX}-claude"
@@ -22,13 +24,56 @@ kc() { kubectl --context "$K8S_CONTEXT" "$@"; }
 resolve_tokens() {
   token="${GH_TOKEN:-${GITHUB_TOKEN:-}}"
   [ -n "$token" ] || token=$(gh auth token 2>/dev/null || true)
+  case "$token" in
+    ""|github_pat_*) ;;
+    *) echo "warning: the git token is not a fine-grained token, so pods get everything it can reach; prefer a github_pat_ token limited to the repositories you open" >&2 ;;
+  esac
 
   # A long-lived `claude setup-token` token, from the environment or a file outside any repository.
   claude_token="${CLAUDE_CODE_OAUTH_TOKEN:-}"
   local claude_token_file="${K8S_CLAUDE_TOKEN_FILE:-$HOME/.config/orca-k8s/claude-oauth-token}"
   if [ -z "$claude_token" ] && [ -r "$claude_token_file" ]; then
+    if [ -n "$(find "$claude_token_file" -maxdepth 0 -perm -077 2>/dev/null)" ]; then
+      echo "k8s recipe: $claude_token_file is readable by other users, run: chmod 600 $claude_token_file" >&2; exit 1
+    fi
     claude_token=$(tr -d '[:space:]' < "$claude_token_file")
   fi
+}
+
+# Namespace guardrails for agent pods: a quota, ingress only from the router, egress to the internet but not to
+# the cluster, the node or the LAN (agents run arbitrary code). Idempotent; set K8S_ALLOW_PRIVATE_EGRESS=1 to let
+# pods reach private addresses (the cloud metadata range stays blocked).
+apply_guardrails() {
+  local except='10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16'
+  [ -z "${K8S_ALLOW_PRIVATE_EGRESS:-}" ] || except='169.254.0.0/16'
+  k apply -f - >&2 <<YAML
+apiVersion: v1
+kind: ResourceQuota
+metadata: {name: orca-agents, labels: {app.kubernetes.io/managed-by: orca-k8s-recipe}}
+spec:
+  hard: {pods: "$K8S_MAX_PODS", persistentvolumeclaims: "$K8S_MAX_PODS", requests.storage: $K8S_MAX_STORAGE}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: orca-agents-ingress, labels: {app.kubernetes.io/managed-by: orca-k8s-recipe}}
+spec:
+  podSelector: {matchLabels: {app: orca-agent}}
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{namespaceSelector: {matchLabels: {policy-group.network.openshift.io/ingress: ""}}}]
+      ports: [{port: 6768, protocol: TCP}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: orca-agents-egress, labels: {app.kubernetes.io/managed-by: orca-k8s-recipe}}
+spec:
+  podSelector: {matchLabels: {app: orca-agent}}
+  policyTypes: [Egress]
+  egress:
+    - to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: openshift-dns}}}]
+      ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}, {port: 5353, protocol: UDP}, {port: 5353, protocol: TCP}]
+    - to: [{ipBlock: {cidr: 0.0.0.0/0, except: [$except]}}]
+YAML
 }
 
 # Shared per-namespace Secrets are only created when missing; rotate by editing or deleting them.
@@ -60,6 +105,8 @@ if [ -z "${K8S_NO_INSTANCE:-}" ]; then
     instance_id=$(jq -r '.instanceId // empty' 2>/dev/null || true)
   fi
   [ -n "$instance_id" ] || { echo "k8s recipe: no instance id" >&2; exit 1; }
+  # the id ends up in labels and selectors: refuse anything but plain characters
+  [[ "$instance_id" =~ ^[A-Za-z0-9._-]{1,63}$ ]] || { echo "k8s recipe: unexpected instance id" >&2; exit 1; }
 
   name=$(printf 'orca-%s' "$instance_id" | tr 'A-Z_' 'a-z-' | tr -cd 'a-z0-9-' | cut -c1-48 | sed 's/-*$//')
   host="${name}.${K8S_ROUTE_DOMAIN}"
