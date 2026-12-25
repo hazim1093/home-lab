@@ -1,0 +1,14 @@
+environmentRecipes:
+  - id: k8s
+    name: Kubernetes pod (orca-agent server)
+    create: ./scripts/orca-vm/k8s-create.sh
+    suspend: ./scripts/orca-vm/k8s-suspend.sh
+    resume: ./scripts/orca-vm/k8s-resume.sh
+    destroy: ./scripts/orca-vm/k8s-destroy.sh
+    timeoutSeconds:
+      create: 900
+      suspend: 120
+      resume: 600
+      destroy: 300
+    # only these leave the desktop; tokens go into a cluster Secret, never a file
+    passEnv: [KUBECONFIG, GH_TOKEN, GITHUB_TOKEN, CLAUDE_CODE_OAUTH_TOKEN, 'K8S_*', ORCA_AGENT_IMAGE]

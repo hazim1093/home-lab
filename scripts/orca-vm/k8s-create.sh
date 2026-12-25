@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+set -euo pipefail
+. "$(dirname "$0")/k8s-lib.sh"
+
+repo_url="${ORCA_REPO_URL:-}"
+[ -n "$repo_url" ] || { echo "k8s recipe: this project has no git remote URL to clone" >&2; exit 1; }
+# Orca reports the remote as configured locally, often an ssh URL; the pod has no ssh key, so clone over https.
+case "$repo_url" in
+  ssh://git@*) repo_url="https://${repo_url#ssh://git@}" ;;
+  git@*:*) p=${repo_url#git@}; repo_url="https://${p/://}" ;;
+esac
+ref="${ORCA_REPO_REF:-${ORCA_REPO_BRANCH:-}}"
+token="${GH_TOKEN:-${GITHUB_TOKEN:-}}"
+
+
+# Secrets are piped from the environment, never written to a file or passed in argv.
+if [ -n "$token" ]; then
+  printf '%s' "$token" | k create secret generic "$name-git" --from-file=GH_TOKEN=/dev/stdin --dry-run=client -o yaml | k label --local -f - "orca.vm/instance=$instance_id" -o yaml | k apply -f - >&2
+fi
+if [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then
+  printf '%s' "$CLAUDE_CODE_OAUTH_TOKEN" | k create secret generic "$name-claude" --from-file=CLAUDE_CODE_OAUTH_TOKEN=/dev/stdin --dry-run=client -o yaml | k label --local -f - "orca.vm/instance=$instance_id" -o yaml | k apply -f - >&2
+fi
+
+k apply -f - >&2 <<YAML
+apiVersion: v1
+kind: Service
+metadata: {name: $name, labels: {app: orca-agent, orca.vm/instance: "$instance_id"}}
+spec:
+  selector: {orca.vm/instance: "$instance_id"}
+  ports: [{name: orca, port: 6768, targetPort: 6768}]
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: $name
+  labels: {app: orca-agent, orca.vm/instance: "$instance_id"}
+  annotations: {haproxy.router.openshift.io/timeout: 1h}
+spec:
+  host: $host
+  to: {kind: Service, name: $name}
+  port: {targetPort: orca}
+  tls: {termination: edge, insecureEdgeTerminationPolicy: Redirect}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: $name, labels: {app: orca-agent, orca.vm/instance: "$instance_id"}}
+spec:
+  serviceName: $name
+  replicas: 1
+  selector: {matchLabels: {orca.vm/instance: "$instance_id"}}
+  template:
+    metadata: {labels: {app: orca-agent, orca.vm/instance: "$instance_id"}}
+    spec:
+      initContainers:
+        - name: clone
+          image: $ORCA_AGENT_IMAGE
+          command: [bash, -ec]
+          args:
+            - |
+              [ -d /data/repo/.git ] && exit 0
+              export GIT_TERMINAL_PROMPT=0
+              if [ -n "\${GH_TOKEN:-}" ]; then
+                printf '#!/bin/sh\ncase "\$1" in Username*) echo x-access-token;; *) echo "\$GH_TOKEN";; esac\n' > /tmp/askpass.sh
+                chmod +x /tmp/askpass.sh; export GIT_ASKPASS=/tmp/askpass.sh
+              fi
+              git clone "\$REPO_URL" /data/repo
+              [ -z "\$REPO_REF" ] || git -C /data/repo checkout "\$REPO_REF"
+              rm -f /tmp/askpass.sh
+          env:
+            - {name: HOME, value: /data/home}
+            - {name: REPO_URL, value: "$repo_url"}
+            - {name: REPO_REF, value: "$ref"}
+          envFrom: [{secretRef: {name: $name-git, optional: true}}]
+          securityContext: &sc
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            runAsNonRoot: true
+            seccompProfile: {type: RuntimeDefault}
+          volumeMounts: [{name: data, mountPath: /data}]
+      containers:
+        - name: orca
+          image: $ORCA_AGENT_IMAGE
+          args: [server, --pairing-address, "wss://$host", --project-root, $ROOT]
+          env:
+            - {name: HOME, value: /data/home}
+            - {name: ORCA_USER_DATA_PATH, value: /data/profile}
+          envFrom:
+            - {secretRef: {name: $name-claude, optional: true}}
+          ports: [{containerPort: 6768}]
+          resources:
+            requests: {cpu: 250m, memory: 512Mi}
+            limits: {memory: 2Gi}
+          securityContext: *sc
+          volumeMounts: [{name: data, mountPath: /data}]
+  volumeClaimTemplates:
+    - metadata: {name: data, labels: {app: orca-agent, orca.vm/instance: "$instance_id"}}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: 10Gi}}
+YAML
+
+wait_ready
+emit_recipe_json
