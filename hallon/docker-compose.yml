@@ -37,6 +37,13 @@ services:
       - OT_REST_LISTEN_PORT=8081
       - OT_WEB_LISTEN_ADDR=0.0.0.0
       - OT_WEB_LISTEN_PORT=8082
+      # syslog levels, image default 7 (debug) writes ~1.6 MB per 40 min to the SD card
+      - OT_LOG_LEVEL=4
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
 
   matter-server:
     container_name: matter-server
