@@ -9,3 +9,6 @@ key.txt
 decrypted.yaml
 .decrypted~secret.yaml
 .decrypted~*.yaml
+
+# Orca Kubernetes recipe: local, non-secret settings
+scripts/orca-vm/k8s.env
