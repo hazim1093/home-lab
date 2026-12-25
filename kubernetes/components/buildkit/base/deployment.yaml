@@ -1,0 +1,68 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: buildkitd
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: buildkitd
+  template:
+    metadata:
+      labels:
+        app: buildkitd
+    spec:
+      serviceAccountName: buildkitd
+      containers:
+      - name: buildkitd
+        image: moby/buildkit:v0.35.2-rootless
+        args:
+        - --addr=unix:///run/user/1000/buildkit/buildkitd.sock
+        - --addr=tcp://0.0.0.0:1234
+        - --config=/etc/buildkit/buildkitd.toml
+        - --oci-worker-no-process-sandbox
+        ports:
+        - containerPort: 1234
+        readinessProbe:
+          exec:
+            command:
+            - buildctl
+            - debug
+            - workers
+          initialDelaySeconds: 5
+          periodSeconds: 30
+        livenessProbe:
+          exec:
+            command:
+            - buildctl
+            - debug
+            - workers
+          initialDelaySeconds: 10
+          periodSeconds: 30
+        resources:
+          requests:
+            cpu: 200m
+            memory: 512Mi
+          limits:
+            memory: 6Gi
+        securityContext:
+          runAsUser: 1000
+          runAsGroup: 1000
+          seccompProfile:
+            type: Unconfined
+        volumeMounts:
+        - name: state
+          mountPath: /home/user/.local/share/buildkit
+        - name: config
+          mountPath: /etc/buildkit/buildkitd.toml
+          subPath: buildkitd.toml
+      volumes:
+      # Layer cache only; lost on restart.
+      - name: state
+        emptyDir:
+          sizeLimit: 30Gi
+      - name: config
+        configMap:
+          name: buildkitd

@@ -1,0 +1,15 @@
+# Rootless BuildKit for CI image builds (buildx remote driver, tcp://buildkitd.buildkit.svc:1234).
+# No auth on TCP: only arc-system pods may connect; narrow it in an overlay if needed.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: buildkit
+resources:
+- namespace.yaml
+- serviceaccount.yaml
+- deployment.yaml
+- service.yaml
+- networkpolicy.yaml
+configMapGenerator:
+- name: buildkitd
+  files:
+  - buildkitd.toml
