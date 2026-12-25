@@ -14,16 +14,6 @@ case "$repo_url" in
   git@*:*) p=${repo_url#git@}; repo_url="https://${p/://}" ;;
 esac
 ref="${ORCA_REPO_REF:-${ORCA_REPO_BRANCH:-}}"
-token="${GH_TOKEN:-${GITHUB_TOKEN:-}}"
-[ -n "$token" ] || token=$(gh auth token 2>/dev/null || true)
-
-# A long-lived `claude setup-token` token, from the environment or a file outside any repository.
-claude_token="${CLAUDE_CODE_OAUTH_TOKEN:-}"
-claude_token_file="${K8S_CLAUDE_TOKEN_FILE:-$HOME/.config/orca-k8s/claude-oauth-token}"
-if [ -z "$claude_token" ] && [ -r "$claude_token_file" ]; then
-  claude_token=$(tr -d '[:space:]' < "$claude_token_file")
-fi
-
 # Commits made in the pod are attributed to whoever configured git for this project.
 git_name=$(git -C "${ORCA_REPO_PATH:-.}" config user.name 2>/dev/null || true)
 git_email=$(git -C "${ORCA_REPO_PATH:-.}" config user.email 2>/dev/null || true)
@@ -50,13 +40,8 @@ if [ -n "$git_email" ]; then
 fi
 
 
-# Secrets are piped from the environment, never written to a file or passed in argv.
-if [ -n "$token" ]; then
-  printf '%s' "$token" | k create secret generic "$name-git" --from-file=GH_TOKEN=/dev/stdin --dry-run=client -o yaml | k label --local -f - "orca.vm/instance=$instance_id" -o yaml | k apply -f - >&2
-fi
-if [ -n "$claude_token" ]; then
-  printf '%s' "$claude_token" | k create secret generic "$name-claude" --from-file=CLAUDE_CODE_OAUTH_TOKEN=/dev/stdin --dry-run=client -o yaml | k label --local -f - "orca.vm/instance=$instance_id" -o yaml | k apply -f - >&2
-fi
+kc get namespace "$K8S_NAMESPACE" >/dev/null 2>&1 || { echo "k8s recipe: namespace $K8S_NAMESPACE not found, run scripts/orca-vm/k8s-setup.sh first" >&2; exit 1; }
+ensure_secrets
 
 k apply -f - >&2 <<YAML
 apiVersion: v1
@@ -102,7 +87,7 @@ spec:
             - {name: REPO_URL, value: "$repo_url"}
             - {name: REPO_REF, value: "$ref"}
 $git_env
-          envFrom: [{secretRef: {name: $name-git, optional: true}}]
+          envFrom: [{secretRef: {name: $git_secret, optional: true}}]
           securityContext: &sc
             allowPrivilegeEscalation: false
             capabilities: {drop: [ALL]}
@@ -118,8 +103,8 @@ $git_env
             - {name: ORCA_USER_DATA_PATH, value: /data/profile}
 $git_env
           envFrom:
-            - {secretRef: {name: $name-git, optional: true}}
-            - {secretRef: {name: $name-claude, optional: true}}
+            - {secretRef: {name: $git_secret, optional: true}}
+            - {secretRef: {name: $claude_secret, optional: true}}
           ports: [{containerPort: 6768}]
           resources:
             requests: {cpu: 250m, memory: 512Mi}
