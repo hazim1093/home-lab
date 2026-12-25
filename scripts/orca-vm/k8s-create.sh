@@ -3,7 +3,11 @@ set -euo pipefail
 . "$(dirname "$0")/k8s-lib.sh"
 
 repo_url="${ORCA_REPO_URL:-}"
-[ -n "$repo_url" ] || { echo "k8s recipe: this project has no git remote URL to clone" >&2; exit 1; }
+# Orca only sets ORCA_REPO_URL for provisioned-root recipes, so fall back to the project's own origin.
+[ -n "$repo_url" ] || repo_url=$(git -C "${ORCA_REPO_PATH:-.}" remote get-url origin 2>/dev/null || true)
+# never forward credentials embedded in a local remote URL
+repo_url=$(printf '%s' "$repo_url" | sed -E 's#(https?://)[^/@]*@#\1#')
+[ -n "$repo_url" ] || { echo "k8s recipe: no git remote URL to clone (add an origin remote or set ORCA_REPO_URL)" >&2; exit 1; }
 # Orca reports the remote as configured locally, often an ssh URL; the pod has no ssh key, so clone over https.
 case "$repo_url" in
   ssh://git@*) repo_url="https://${repo_url#ssh://git@}" ;;
