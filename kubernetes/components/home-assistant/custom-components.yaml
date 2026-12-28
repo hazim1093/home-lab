@@ -22,7 +22,7 @@ data:
     # Core moves)
     uix|https://github.com/Lint-Free-Technology/uix/archive/refs/tags/v9.1.0.zip
     browser_mod|https://github.com/thomasloven/hass-browser_mod/archive/refs/tags/v3.4.2.zip
-    ambilight_sync|https://github.com/uccae/Ambilight-Sync-for-Home-Assistant/archive/refs/tags/v0.6.0.zip
+    ambilight_sync|https://github.com/uccae/Ambilight-Sync-for-Home-Assistant/archive/refs/tags/v0.6.1.zip
     ha_mcp_tools|https://github.com/homeassistant-ai/ha-mcp/archive/refs/tags/v9.2.0.zip
     # Minimalist dashboard framework (yaml-mode dashboard, see ui-lovelace.yaml below)
     ui_lovelace_minimalist|https://github.com/UI-Lovelace-Minimalist/UI/releases/download/v1.5.10/ui_lovelace_minimalist.zip
