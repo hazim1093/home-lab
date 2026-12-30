@@ -17,17 +17,27 @@ ref="${ORCA_REPO_REF:-${ORCA_REPO_BRANCH:-}}"
 # Commits made in the pod are attributed to whoever configured git for this project.
 git_name=$(git -C "${ORCA_REPO_PATH:-.}" config user.name 2>/dev/null || true)
 git_email=$(git -C "${ORCA_REPO_PATH:-.}" config user.email 2>/dev/null || true)
+# values that end up in the manifest must be a single line
+for v in "$repo_url" "$ref" "$git_name" "$git_email"; do
+  case "$v" in *$'\n'*|*$'\r'*) echo "k8s recipe: refusing a multi-line value" >&2; exit 1 ;; esac
+done
+git_host=${repo_url#https://}; git_host=${git_host%%/*}
+repo_url_y=$(printf '"%s"' "$(printf '%s' "$repo_url" | sed 's/\\/\\\\/g; s/"/\\"/g')")
+ref_y=$(printf '"%s"' "$(printf '%s' "$ref" | sed 's/\\/\\\\/g; s/"/\\"/g')")
 yaml_str() { printf '"%s"' "$(printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g')"; }
 
 # git reads the token from $GH_TOKEN on demand via an env-configured helper: nothing is written to disk in the pod.
+# The helper is scoped to the host the repository is cloned from, so no other host ever receives the token.
 git_env=$(cat <<'EOF'
             - {name: GIT_TERMINAL_PROMPT, value: "0"}
+            - {name: GIT_ALLOW_PROTOCOL, value: "https"}
             - {name: GIT_CONFIG_COUNT, value: "1"}
-            - {name: GIT_CONFIG_KEY_0, value: credential.helper}
+            - {name: GIT_CONFIG_KEY_0, value: "credential.https://@GIT_HOST@.helper"}
             - name: GIT_CONFIG_VALUE_0
               value: '!f() { echo username=x-access-token; echo "password=$GH_TOKEN"; }; f'
 EOF
 )
+git_env=${git_env//@GIT_HOST@/$git_host}
 if [ -n "$git_name" ]; then
   git_env="$git_env
             - {name: GIT_AUTHOR_NAME, value: $(yaml_str "$git_name")}
@@ -73,6 +83,7 @@ spec:
   template:
     metadata: {labels: {app: orca-agent, orca.vm/instance: "$instance_id"}}
     spec:
+      automountServiceAccountToken: false
       initContainers:
         - name: clone
           image: $ORCA_AGENT_IMAGE
@@ -80,12 +91,12 @@ spec:
           args:
             - |
               [ -d /data/repo/.git ] && exit 0
-              git clone "\$REPO_URL" /data/repo
-              [ -z "\$REPO_REF" ] || git -C /data/repo checkout "\$REPO_REF"
+              git clone -- "\$REPO_URL" /data/repo
+              [ -z "\$REPO_REF" ] || git -C /data/repo checkout "\$REPO_REF" --
           env:
             - {name: HOME, value: /data/home}
-            - {name: REPO_URL, value: "$repo_url"}
-            - {name: REPO_REF, value: "$ref"}
+            - {name: REPO_URL, value: $repo_url_y}
+            - {name: REPO_REF, value: $ref_y}
 $git_env
           envFrom: [{secretRef: {name: $git_secret, optional: true}}]
           securityContext: &sc
@@ -108,7 +119,7 @@ $git_env
           ports: [{containerPort: 6768}]
           resources:
             requests: {cpu: 250m, memory: 512Mi}
-            limits: {memory: 2Gi}
+            limits: {memory: 2Gi, ephemeral-storage: 5Gi}
           securityContext: *sc
           volumeMounts: [{name: data, mountPath: /data}]
   volumeClaimTemplates:

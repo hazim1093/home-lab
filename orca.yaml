@@ -10,5 +10,7 @@ environmentRecipes:
       suspend: 120
       resume: 600
       destroy: 300
-    # only these leave the desktop; tokens go into a cluster Secret, never a file
-    passEnv: [KUBECONFIG, GH_TOKEN, GITHUB_TOKEN, CLAUDE_CODE_OAUTH_TOKEN, 'K8S_*', ORCA_AGENT_IMAGE]
+    # allowlist of desktop environment variable names the scripts may read (names only, no values live in this file).
+    # Tokens are not listed: the scripts read them from `gh auth token` and ~/.config/orca-k8s/claude-oauth-token and
+    # pipe them into a cluster Secret. Add GH_TOKEN or CLAUDE_CODE_OAUTH_TOKEN here only to supply them by environment.
+    passEnv: [KUBECONFIG, 'K8S_*', ORCA_AGENT_IMAGE]

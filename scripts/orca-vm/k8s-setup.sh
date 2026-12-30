@@ -12,5 +12,6 @@ else
   kc label namespace "$K8S_NAMESPACE" app.kubernetes.io/managed-by=orca-k8s-recipe >&2
 fi
 
+apply_guardrails
 ensure_secrets
-echo "ready: namespace $K8S_NAMESPACE, secrets $git_secret / $claude_secret (created only if a token was found)" >&2
+echo "ready: namespace $K8S_NAMESPACE with quota and network policies, secrets $git_secret / $claude_secret (created only if a token was found)" >&2
